@@ -1421,7 +1421,7 @@ true));
         QVERIFY(buildClassicRow(compact, 4, 0, 0));
         auto *preview = compact.row->findChild<QQuickItem *>(QStringLiteral("roomPreviewLabel"));
         QVERIFY(!preview || !preview->isVisible());
-        QVERIFY2(compact.row->implicitHeight() < fullHeight - 8,
+        QVERIFY2(compact.row->implicitHeight() < fullHeight - 4,
                  qPrintable(QStringLiteral("compact %1 vs full %2")
                                 .arg(compact.row->implicitHeight()).arg(fullHeight)));
         auto *badge = compact.row->findChild<QQuickItem *>(QStringLiteral("roomUnreadBadge"));

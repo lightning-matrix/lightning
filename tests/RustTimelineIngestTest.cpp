@@ -91,6 +91,9 @@ private Q_SLOTS:
         QVERIFY(!eventFromItemJson(item, kRoom).removedEdit);
         item.insert(QStringLiteral("removed_edit"), true);
         QVERIFY(eventFromItemJson(item, kRoom).removedEdit);
+        QVERIFY(!eventFromItemJson(item, kRoom).removedThreadReply);
+        item.insert(QStringLiteral("removed_thread_reply"), true);
+        QVERIFY(eventFromItemJson(item, kRoom).removedThreadReply);
         QVERIFY(eventFromItemJson(item, kRoom).redacted);
     }
 

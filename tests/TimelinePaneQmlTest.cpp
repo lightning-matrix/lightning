@@ -446,6 +446,25 @@ private:
         return -1;
     }
 
+    // From a press at (360, 400) to (360, 512), then back and forth until the
+    // view has taken the drag: on a busy machine it can miss the first moves.
+    static bool panWithAFinger(QQuickWindow *window, QPointingDevice *touch,
+                               QQuickItem *timeline)
+    {
+        for (int step = 1; step <= 72; ++step) {
+            const int leg = step % 16;
+            const int y = 400 + 14 * (leg <= 8 ? leg : 16 - leg);
+            QTest::touchEvent(window, touch).move(0, QPoint(360, y));
+            QCoreApplication::processEvents();
+            if (step < 8)
+                continue;
+            if (timeline->property("moving").toBool())
+                return true;
+            QTest::qWait(5);
+        }
+        return false;
+    }
+
     static bool positionAtSourceRow(QQuickItem *timeline, int sourceRow)
     {
         const int viewRow = viewRowForSourceRow(timeline, sourceRow);
@@ -10450,11 +10469,7 @@ QVERIFY(timeline->setProperty("stickToBottom", false));
         // A finger pans the view; a mouse drag selects text instead.
         static QPointingDevice *touch = QTest::createTouchDevice();
         QTest::touchEvent(&window, touch).press(0, QPoint(360, 400));
-        for (int step = 1; step <= 8; ++step) {
-            QTest::touchEvent(&window, touch).move(0, QPoint(360, 400 + step * 14));
-            QCoreApplication::processEvents();
-        }
-        QVERIFY2(timeline->property("moving").toBool(),
+        QVERIFY2(panWithAFinger(&window, touch, timeline),
                  "a native drag must set Flickable.moving");
         QVERIFY2(timeline->property("userScrollActive").toBool(),
                  "a drag is still a user scroll session");
@@ -10940,11 +10955,7 @@ false);
         // A finger pans the view; a mouse drag selects text instead.
         static QPointingDevice *touch = QTest::createTouchDevice();
         QTest::touchEvent(&window, touch).press(0, QPoint(360, 400));
-        for (int step = 1; step <= 8; ++step) {
-            QTest::touchEvent(&window, touch).move(0, QPoint(360, 400 + step * 14));
-            QCoreApplication::processEvents();
-        }
-        QVERIFY2(timeline->property("moving").toBool(),
+        QVERIFY2(panWithAFinger(&window, touch, timeline),
                  "a native drag must set Flickable.moving");
         QVERIFY2(!timeline->property("selfDrivenScrollActive").toBool(),
                  "a drag is NOT a self-driven (Lightning-owned) scroll");

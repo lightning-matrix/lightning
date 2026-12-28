@@ -251,6 +251,7 @@ private Q_SLOTS:
     void anImageGridRowHostsItsMembersReceipts();
     void removedMessagesLeaveNoRowWithThePlaceholderOff();
     void aRemovedEditIsNoDeletedMessage();
+    void aRemovedThreadReplyHasNoRowInTheRoom();
     void aRootRedactedInPlaceStaysAThreadEntry();
     void isThreadRootEventAnswersForARootAndNotForAPlainEventOrAnUnknownOne();
     void init();
@@ -1243,6 +1244,29 @@ void TimelineModelDiffTest::aRemovedEditIsNoDeletedMessage()
         QVERIFY(m_model->data(m_model->index(2),
                               TimelineModel::ContinuesSenderGroupRole).toBool());
     }
+}
+
+void TimelineModelDiffTest::aRemovedThreadReplyHasNoRowInTheRoom()
+{
+    auto removed = makeEvent(QStringLiteral("$t1"), QString());
+    removed.redacted = true;
+    removed.removedThreadReply = true;
+    m_client->mirror = { makeEvent(QStringLiteral("$a"), QStringLiteral("m0")),
+                         removed,
+                         makeEvent(QStringLiteral("$b"), QStringLiteral("m1")) };
+    m_model->setShowRedactions(true);
+    Q_EMIT m_client->timelineReset(kRoom);
+    const auto placeholder = [this] {
+        return m_model->data(m_model->index(1),
+                             TimelineModel::DeletedGroupLeaderRole).toBool();
+    };
+    QVERIFY(!placeholder());
+    QVERIFY(m_model->data(m_model->index(2),
+                          TimelineModel::ContinuesSenderGroupRole).toBool());
+    m_model->setThreadRepliesInline(true);
+    QVERIFY(placeholder());
+    m_model->setThreadRepliesInline(false);
+    QVERIFY(!placeholder());
 }
 
 void TimelineModelDiffTest::removedMessagesLeaveNoRowWithThePlaceholderOff()

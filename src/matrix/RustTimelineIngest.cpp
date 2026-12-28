@@ -403,6 +403,8 @@ TimelineEvent eventFromItemJson(const QJsonObject &item, const QString &roomId)
         item.value(QStringLiteral("replacement_event_id")).toString();
     e.redacted = item.value(QStringLiteral("redacted")).toBool(false);
     e.removedEdit = item.value(QStringLiteral("removed_edit")).toBool(false);
+    e.removedThreadReply =
+        item.value(QStringLiteral("removed_thread_reply")).toBool(false);
     e.isEncrypted = item.value(QStringLiteral("is_encrypted")).toBool(false);
     e.isDecrypted = item.value(QStringLiteral("is_decrypted")).toBool(false);
     e.undecryptable = item.value(QStringLiteral("undecryptable")).toBool(false);

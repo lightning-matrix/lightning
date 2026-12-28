@@ -559,6 +559,7 @@ private:
     bool isVisibleStateEntry(const TimelineEvent &e) const;
     bool dividerJoinsStateRun(int dividerRow) const;
     bool isOmittedRedaction(const TimelineEvent &e) const;
+    bool isRedactedElsewhere(const TimelineEvent &e) const;
     int deletedGroupLeaderRow(int row) const;
     int deletedGroupLengthFrom(int leaderRow) const;
     QVariantList stateGroupEntriesFrom(int leaderRow) const;
