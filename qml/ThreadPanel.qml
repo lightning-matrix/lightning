@@ -4121,7 +4121,7 @@ Rectangle {
                             readonly property bool shown: panel.composerButtonShown("formatting")
                             Layout.row: panel.composerStacked ? 2 : 0
                             Layout.column: panel.composerStacked
-                                ? threadEmojiButton.stackedColumn - (threadEmojiButton.visible ? 1 : 0)
+                                ? threadEmojiButton.stackedColumn - (threadEmojiButton.shown ? 1 : 0)
                                 : 3
                             implicitWidth: 24; implicitHeight: 24
                             radius: AppTheme.radiusControl
@@ -4162,7 +4162,8 @@ Rectangle {
                             radius: AppTheme.radiusControl
                             iconName: "mood"
                             iconSize: 18
-                            visible: panel.composerButtonShown("emoji")
+                            readonly property bool shown: panel.composerButtonShown("emoji")
+                            visible: shown
                             enabled: pane.thread.state === ThreadController.Ready
                             Accessible.name: qsTr("Insert emoji")
                             onClicked: {
