@@ -58,6 +58,19 @@ WheelHandler {
             : scrollTarget.originY + scrollTarget.contentHeight
               + scrollTarget.bottomMargin - scrollTarget.height)
 
+    // A list of rows moves by whole rows instead of a share of its height.
+    property bool byRow: false
+    function notchDistance(controller) {
+        var t = root.scrollTarget
+        var rows = root.byRow && t ? t.count : 0
+        if (!(rows > 0))
+            return controller
+                   ? controller.notchDistance(root.viewportExtent) : 120.0
+        var perNotch = controller ? [2, 3, 5][controller.wheelSpeed] : 3
+        return Math.min(root.viewportExtent,
+                        (perNotch || 3) * t.contentHeight / rows)
+    }
+
     readonly property bool smoothScrollingEnabled: {
         if (typeof app === "undefined" || !app || !app.settings)
             return true
@@ -108,9 +121,7 @@ WheelHandler {
         } else if (angle !== 0) {
             var controller = (typeof app !== "undefined" && app)
                               ? app.timelineScroll : null
-            var per = controller
-                      ? controller.notchDistance(root.viewportExtent) : 120.0
-            var deltaPixels = -(angle / 120.0) * per
+            var deltaPixels = -(angle / 120.0) * root.notchDistance(controller)
             var dir = deltaPixels > 0 ? 1 : (deltaPixels < 0 ? -1 : 0)
             if (dir !== 0 && !root.smoothScrollingEnabled) {
                 root.stopGlide()

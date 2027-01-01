@@ -176,6 +176,7 @@ Item {
     ListView {
         id: roomList
         objectName: "roomListView"
+        SmoothWheelArea { byRow: true }
         anchors.fill: parent
         anchors.topMargin: (viewScopeHost.visible ? viewScopeHost.height : 0)
                            + attentionLocator.topBand

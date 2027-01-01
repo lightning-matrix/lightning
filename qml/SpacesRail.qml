@@ -465,6 +465,7 @@ Rectangle {
         ListView {
             id: list
             objectName: "spacesRailList"
+            SmoothWheelArea { byRow: true }
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.bottomMargin: AppTheme.scaled(16)

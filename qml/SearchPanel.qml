@@ -450,6 +450,7 @@ Rectangle {
             ListView {
                 id: resultsList
                 objectName: "roomSearchResultsList"
+                SmoothWheelArea {}
                 visible: root.historyAvailable
                 Layout.fillWidth: true
                 Layout.fillHeight: true

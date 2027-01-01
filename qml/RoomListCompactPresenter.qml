@@ -85,6 +85,7 @@ Item {
     ListView {
         id: classicList
         objectName: "compactClassicList"
+        SmoothWheelArea { byRow: true }
         anchors.fill: parent
         visible: !root.channels
         model: visible ? app.roomList : null
@@ -135,6 +136,7 @@ Item {
     ListView {
         id: channelsList
         objectName: "compactChannelsList"
+        SmoothWheelArea { byRow: true }
         anchors.fill: parent
         visible: root.channels
         model: visible ? app.spaceChannels : null

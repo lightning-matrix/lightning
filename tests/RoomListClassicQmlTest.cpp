@@ -28,6 +28,7 @@
 #include <QSignalSpy>
 #include <QStyleHints>
 #include <QTemporaryDir>
+#include <QWheelEvent>
 
 #include <QScopeGuard>
 #include <memory>
@@ -317,6 +318,40 @@ RoomsPanel { width: 300; height: 700 }
                 ++stops;
         }
         QCOMPARE(stops, 1);
+    }
+
+    void oneNotchOfAFineWheelMovesAboutThreeRows()
+    {
+        Fixture f;
+        QVERIFY(load(f, kPresenter, 320, 400));
+        f.controller->settings()->setSmoothScrolling(false);
+        f.controller->settings()->setTimelineWheelSpeed(1);
+        auto *mock = f.controller->findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        for (int i = 0; i < 30; ++i)
+            mock->addRoomForTest(QStringLiteral("!wheel-%1:mock.local").arg(i));
+        auto *list = byName(f.item.get(), QStringLiteral("roomListView"));
+        QVERIFY(list);
+        QTRY_VERIFY_WITH_TIMEOUT(list->property("count").toInt() >= 30, kTimeoutMs);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            list->property("contentHeight").toReal() > list->height() * 2, kTimeoutMs);
+
+        const qreal from = list->property("contentY").toReal();
+        const QPointF pos = list->mapToScene(
+            QPointF(list->width() / 2, list->height() / 2));
+        for (int i = 0; i < 8; ++i) {
+            QWheelEvent step(pos, f.window.mapToGlobal(pos), QPoint(),
+                             QPoint(0, -15), Qt::NoButton, Qt::NoModifier,
+                             Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(&f.window, &step);
+            QTest::qWait(40);
+        }
+        const qreal row = list->property("contentHeight").toReal()
+                          / list->property("count").toInt();
+        const qreal moved = list->property("contentY").toReal() - from;
+        QVERIFY2(moved > row * 2.5 && moved < row * 3.5,
+                 qPrintable(QStringLiteral("one notch moved %1 px, a row is %2 px")
+                                .arg(moved).arg(row)));
     }
 
     void arrowsHomeEndMoveFocusRingAndEnterOpens()

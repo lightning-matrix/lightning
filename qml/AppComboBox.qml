@@ -306,6 +306,7 @@ ComboBox {
 
             ListView {
                 id: plainList
+                SmoothWheelArea { byRow: true }
                 visible: !root.filterable
                 anchors.fill: parent
                 clip: true
@@ -345,6 +346,7 @@ ComboBox {
             ListView {
                 id: filteredList
                 objectName: "comboFilteredList"
+                SmoothWheelArea { byRow: true }
                 visible: root.filterable
                 anchors.top: filterField.bottom
                 anchors.topMargin: AppTheme.spacing4

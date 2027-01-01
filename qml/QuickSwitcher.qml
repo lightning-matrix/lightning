@@ -1318,6 +1318,7 @@ Popup {
                 id: resultList
                 Keys.forwardTo: [dialogKeySink]
                 objectName: "quickSwitcherList"
+                SmoothWheelArea { byRow: true }
                 anchors.fill: parent
                 clip: true
                 model: app.quickSwitcher
@@ -1448,6 +1449,7 @@ Popup {
                 id: commandList
                 Keys.forwardTo: [dialogKeySink]
                 objectName: "quickSwitcherCommandList"
+                SmoothWheelArea { byRow: true }
                 anchors.fill: parent
                 clip: true
                 model: commandRowModel
