@@ -464,13 +464,21 @@ void AttachmentQueueModel::resolveDroppedUrls(
         done(normalized);
         return;
     }
+    // GTK's key answers once, and Qt hands out the same key for every paste of
+    // one Wayland clipboard.
+    static std::pair<QString, QStringList> lastAnswer;
     QPointer<QObject> guard(context);
     retrieveFromPortal(
         key,
-        [guard, normalized, done](bool ok, const QStringList &paths) {
+        [guard, key, normalized, done](bool ok, QStringList paths) {
+            if (ok && !paths.isEmpty())
+                lastAnswer = {key, paths};
+            else
+                paths = lastAnswer.first == key ? lastAnswer.second : QStringList();
+            ok = !paths.isEmpty();
             if (!guard)
                 return;
-            if (!ok || paths.isEmpty()) {
+            if (!ok) {
                 qCWarning(lcAttach) << "drop resolved via=portal_failed"
                                     << "count=" << normalized.size()
                                     << "sandbox=" << qPrintable(sandboxKind());
