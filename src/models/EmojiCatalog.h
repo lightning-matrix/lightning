@@ -85,7 +85,7 @@ private:
         QString tone;
         QString searchKey;
         bool hasSkinTones = false;
-        // Folded forms for completionsForPrefix, built once at load.
+        // Folded forms for matchRank, built once at load.
         QString foldedName;
         QStringList foldedAliases;
         QStringList foldedWords;
@@ -96,6 +96,9 @@ private:
     bool hasResolvableRecents() const;
     int indexOf(const QString &emoji) const;
     bool isKnownEmojiCluster(const QString &cluster) const;
+    // 0 is an exact name or shortcode; higher is a looser match.
+    static constexpr int kUnranked = 4;
+    static int matchRank(const Entry &entry, const QString &needle);
     QVariantMap completionRow(int index) const;
     QString toneAdjustedEmoji(const Entry &entry) const;
 
