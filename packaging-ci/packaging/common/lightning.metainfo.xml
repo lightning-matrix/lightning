@@ -72,27 +72,27 @@
       English values.
     -->
     <screenshot type="default">
-      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.11.1/docs/screenshots/flathub/01-conversation.png</image>
+      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.11.2/docs/screenshots/flathub/01-conversation.png</image>
       <caption>A room conversation with a shared picture, replies, reactions and a thread</caption>
     </screenshot>
     <screenshot>
-      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.11.1/docs/screenshots/flathub/02-call.png</image>
+      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.11.2/docs/screenshots/flathub/02-call.png</image>
       <caption>A group call in a room with a screen share on the stage</caption>
     </screenshot>
     <screenshot>
-      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.11.1/docs/screenshots/flathub/03-threads.png</image>
+      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.11.2/docs/screenshots/flathub/03-threads.png</image>
       <caption>A thread and its replies, opened from the conversation it started in</caption>
     </screenshot>
     <screenshot>
-      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.11.1/docs/screenshots/flathub/04-themes.png</image>
+      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.11.2/docs/screenshots/flathub/04-themes.png</image>
       <caption>Building a custom theme with a gradient conversation background</caption>
     </screenshot>
     <screenshot>
-      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.11.1/docs/screenshots/flathub/05-settings.png</image>
+      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.11.2/docs/screenshots/flathub/05-settings.png</image>
       <caption>Appearance settings with themes that follow the system light or dark style</caption>
     </screenshot>
     <screenshot>
-      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.11.1/docs/screenshots/flathub/06-verification.png</image>
+      <image type="source">https://raw.githubusercontent.com/lightning-matrix/lightning/v0.11.2/docs/screenshots/flathub/06-verification.png</image>
       <caption>Verifying a new session by comparing emoji</caption>
     </screenshot>
   </screenshots>
@@ -159,6 +159,18 @@
   </content_rating>
 
   <releases>
+    <release version="0.11.2" date="2027-01-01" type="stable">
+      <url type="details">https://github.com/lightning-matrix/lightning/releases/tag/v0.11.2</url>
+      <description>
+        <p>
+          You can give people your own names, fix the caption of a picture you
+          already sent, and react with any text. Big downloads show how far they
+          are, long messages fold, and the member list covers the whole room.
+          Settings and dialogs are more compact, Spaces switch at once, and
+          messages no longer overlap in the Bubbles layout.
+        </p>
+      </description>
+    </release>
     <release version="0.11.1" date="2026-12-23" type="stable">
       <url type="details">https://github.com/lightning-matrix/lightning/releases/tag/v0.11.1</url>
       <description>
