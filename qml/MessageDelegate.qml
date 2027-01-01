@@ -2556,8 +2556,7 @@ Item {
             width: cell ? cell.width : mediaLoader.width
             height: cell ? cell.height : mediaLoader.height
             radius: AppTheme.radiusMd
-            color: Qt.rgba(AppTheme.accent.r, AppTheme.accent.g,
-                           AppTheme.accent.b, 0.35)
+            color: Qt.alpha(AppTheme.accent, 0.35)
             border.width: 3
             border.color: AppTheme.accent
         }
