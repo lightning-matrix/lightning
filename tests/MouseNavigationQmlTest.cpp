@@ -248,6 +248,22 @@ private Q_SLOTS:
         QCOMPARE(m_controller->currentRoomId(), kDevs);
     }
 
+    void forwardReturnsToTheSpaceHomeThatBackLeft()
+    {
+        const QString team = QStringLiteral("!space-team:mock.local");
+        m_controller->setCurrentRoomId(kDm);
+        m_controller->openSpaceHome(team);
+        QVERIFY(m_controller->currentRoomId().isEmpty());
+        click(Qt::BackButton, timelinePoint());
+        QCOMPARE(m_controller->currentRoomId(), kDm);
+        QVERIFY(m_controller->spaces()->activeSpaceId().isEmpty());
+        click(Qt::ForwardButton, timelinePoint());
+        QVERIFY(m_controller->currentRoomId().isEmpty());
+        QCOMPARE(m_controller->spaces()->activeSpaceId(), team);
+        click(Qt::BackButton, timelinePoint());
+        QCOMPARE(m_controller->currentRoomId(), kDm);
+    }
+
     void theButtonsWorkOverTheMessageBoxAndKeepItsFocus()
     {
         openThreeRooms();

@@ -99,6 +99,24 @@ private Q_SLOTS:
         QCOMPARE(h.back(kAll), room(1));
     }
 
+    void forwardUndoesGoingBackFromTheLobby()
+    {
+        RoomHistory h = opened(2);
+        h.visit(QString());
+        QCOMPARE(h.backPlace(kAll, QStringLiteral("!space:x")).roomId, room(2));
+        QVERIFY(h.canGoForward(kAll));
+        QCOMPARE(h.back(kAll), room(1));
+        QCOMPARE(h.forward(kAll), room(2));
+        const RoomHistory::Place home = h.forwardPlace(kAll);
+        QCOMPARE(home.kind, RoomHistory::Place::Home);
+        QCOMPARE(home.spaceId, QStringLiteral("!space:x"));
+        QVERIFY(h.detached());
+        QVERIFY(!h.canGoForward(kAll));
+        QCOMPARE(h.back(kAll), room(2));
+        h.visit(room(3));
+        QVERIFY(!h.canGoForward(kAll));
+    }
+
     void forwardFromTheLobbyGoesToTheEntryAfterTheCursor()
     {
         RoomHistory h = opened(3);

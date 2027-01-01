@@ -528,6 +528,32 @@ private Q_SLOTS:
         QVERIFY(!pane->thread()->active());
     }
 
+    void aClosedSideThreadStaysClosedAndKeepsTheForwardHistory()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString root = firstThreadRoot(mock, kRoomA);
+        QVERIFY(!root.isEmpty());
+        app.setCurrentRoomId(kRoomA);
+        app.showThread(kRoomA, root);
+        ThreadController *thread = app.focusedPane()->thread();
+        QTRY_COMPARE_WITH_TIMEOUT(thread->rootEventId(), root, 3000);
+        app.setCurrentRoomId(kRoomB);
+
+        QVERIFY(app.navigateRoomBack());
+        QTRY_COMPARE_WITH_TIMEOUT(thread->rootEventId(), root, 3000);
+        QVERIFY(app.navigateRoomBack());
+        QVERIFY(!thread->active());
+        app.panes()->refreshAvailability();
+        QVERIFY2(!thread->active(), "a refresh opened the closed thread again");
+        QVERIFY(app.navigateRoomForward());
+        QTRY_COMPARE_WITH_TIMEOUT(thread->rootEventId(), root, 3000);
+        QVERIFY(app.navigateRoomForward());
+        QCOMPARE(app.currentRoomId(), kRoomB);
+    }
+
     void sideThreadSourceIsIndependentOfTheRoomAndRefusedOnReopen()
     {
         AppController app(AppController::MockBackend, false, inMemoryKeyring());

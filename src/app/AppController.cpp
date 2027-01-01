@@ -10993,8 +10993,15 @@ bool AppController::stepRoomHistory(bool forward)
         const RoomInfo info = m_client->roomInfo(roomId);
         return !info.id.isEmpty() && info.membership != RoomInfo::Left;
     };
-    const auto place = forward ? roomHistory().forwardPlace(openable)
-                               : roomHistory().backPlace(openable);
+    const auto place = forward
+        ? roomHistory().forwardPlace(openable)
+        : roomHistory().backPlace(openable, m_spaces ? m_spaces->activeSpaceId()
+                                                     : QString());
+    if (place.kind == lightning::RoomHistory::Place::Home) {
+        const QScopedValueRollback moving(m_roomHistoryNavigating, true);
+        openSpaceHome(place.spaceId);
+        return true;
+    }
     if (place.roomId.isEmpty())
         return false;
     if (m_spaces && !m_spaces->activeSpaceId().isEmpty()

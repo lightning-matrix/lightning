@@ -16,6 +16,7 @@ namespace lightning {
 // records an opening (an empty id means "no room open": the lobby, Space
 // Home, Settings-less views), `back()` / `forward()` move the cursor and hand
 // back the room to open. A new visit after going back drops the forward list.
+// Going back from a view without a room remembers it as the last step forward.
 // Rooms the caller reports as unavailable (left, forgotten) are removed
 // rather than offered.
 class RoomHistory
@@ -23,10 +24,11 @@ class RoomHistory
 public:
     static constexpr int kMaxBackEntries = 10;
     struct Place {
-        enum Kind { Room, Thread, SearchResult } kind = Room;
+        enum Kind { Room, Thread, SearchResult, Home } kind = Room;
         QString roomId;
         QString rootEventId;
         QString eventId;
+        QString spaceId;
         bool operator==(const Place &) const = default;
     };
 
@@ -40,7 +42,8 @@ public:
 
     QString back(const Openable &openable);
     QString forward(const Openable &openable);
-    Place backPlace(const Openable &openable);
+    // homeSpaceId: the Space whose home shows while no room is open.
+    Place backPlace(const Openable &openable, const QString &homeSpaceId = {});
     Place forwardPlace(const Openable &openable);
 
     bool canGoBack(const Openable &openable) const;
@@ -63,6 +66,8 @@ private:
     QList<Place> m_entries;
     int m_cursor = -1;
     bool m_detached = false;
+    bool m_homeAhead = false;
+    QString m_homeSpaceId;
 };
 
 }
