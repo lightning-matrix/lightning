@@ -61,14 +61,22 @@ Rectangle {
         onTriggered: view.highlightEventId = ""
     }
 
-    function placeTarget(row) {
+    function placeTarget() {
+        if (app.eventContext.state !== ContextController.Ready)
+            return
+        var row = app.eventContext.targetRow()
         if (row < 0 || row >= list.count)
             return
         var offset = app.eventContext.restoreOffset
         if (isNaN(offset)) {
             view.highlightEventId = app.eventContext.eventId
             highlightTimer.restart()
-            list.positionAtNavigationRow(row)
+            var searching = app.eventContext.searchQuery !== ""
+            if (searching) {
+                view.readerTookControl()
+                view.anchorId = ""
+            }
+            list.positionAtNavigationRow(row, searching)
             if (view.replySelectionTarget === view.highlightEventId) {
                 view.replySelectionConsumed()
                 list.selectReplyTarget(view.highlightEventId)
@@ -106,9 +114,7 @@ Rectangle {
                 list.keyboardSelectedEventId = ""
             }
         }
-        function onTargetLocated(row) {
-            Qt.callLater(function() { view.placeTarget(row) })
-        }
+        function onTargetLocated() { Qt.callLater(view.placeTarget) }
     }
     Connections {
         target: view.Window.window
@@ -589,14 +595,23 @@ Rectangle {
                 property var closeTransientRowSurfaces: view.closeTransientRowSurfaces
                 property var copySelectedMessages: view.copySelectedMessages
                 property string navigationHighlightEventId: view.highlightEventId
-                function positionAtNavigationRow(row) {
+                function positionAtNavigationRow(row, searching) {
                     if (!itemAtIndex(row))
                         positionViewAtIndex(row, ListView.Center)
                     var item = itemAtIndex(row)
                     if (item && item.foldable) {
-                        item.openFoldForJump(false)
+                        item.openFoldForJump(searching)
                         forceLayout()
                         positionViewAtIndex(row, ListView.Beginning)
+                        if (searching && !item.folded) {
+                            var hit = item.foldSearchY()
+                            if (isFinite(hit)) {
+                                var top = originY - topMargin
+                                var bottom = originY + contentHeight + bottomMargin - height
+                                var target = item.y + hit - height / 3
+                                contentY = Math.max(top, Math.min(bottom, target))
+                            }
+                        }
                     } else {
                         positionViewAtIndex(row, ListView.Center)
                     }
@@ -608,7 +623,7 @@ Rectangle {
                     if (row >= 0) {
                         view.highlightEventId = eventId
                         highlightTimer.restart()
-                        list.positionAtNavigationRow(row)
+                        list.positionAtNavigationRow(row, false)
                         if (selectTarget === true)
                             list.selectReplyTarget(eventId)
                     } else {
@@ -618,6 +633,9 @@ Rectangle {
 
                 delegate: MessageDelegate {
                     pane: view.pane
+                    navigationSearchHighlight:
+                        (model.eventId || "") === app.eventContext.eventId
+                        ? app.eventContext.searchQuery : ""
                     Component.onCompleted: {
                         if (app.eventContext.traceEnabled
                                 && app.eventContext.state === ContextController.Ready

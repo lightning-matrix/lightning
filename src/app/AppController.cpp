@@ -4063,8 +4063,10 @@ true, ringSeconds, acceptOffered,
     });
     primaryPane()->pagination()->setAnchorPersistence(anchorPersistenceEnabled());
     primaryPane()->pagination()->setContextOpener([this](const QString &eventId,
-                                          qreal restoreOffset) {
-        return m_eventContext->open(m_currentRoomId, eventId, restoreOffset);
+                                          qreal restoreOffset,
+                                          const QString &searchQuery) {
+        return m_eventContext->open(m_currentRoomId, eventId, restoreOffset,
+                                    searchQuery);
     });
     primaryPane()->pagination()->setContextCloser([this] { m_eventContext->close(); });
     connect(this, &AppController::roomTimelineReady, this,
@@ -5807,8 +5809,10 @@ void AppController::wireExtraPane(ConversationPane *pane)
         return matrix::app_data::scrollPositionsFile(accountRootFor(userId));
     });
     pagination->setContextOpener([this, pane](const QString &eventId,
-                                              qreal restoreOffset) {
-        return m_eventContext->open(pane->roomId(), eventId, restoreOffset);
+                                              qreal restoreOffset,
+                                              const QString &searchQuery) {
+        return m_eventContext->open(pane->roomId(), eventId, restoreOffset,
+                                    searchQuery);
     });
     pagination->setContextCloser([this] { m_eventContext->close(); });
     connect(m_eventContext.get(), &ContextController::restoreFailed,

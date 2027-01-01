@@ -1889,7 +1889,7 @@ private Q_SLOTS:
 
             QStringList openedIds;
             QList<qreal> openedOffsets;
-            controller.setContextOpener([&](const QString &id, qreal offset) {
+            controller.setContextOpener([&](const QString &id, qreal offset, const QString &) {
                 openedIds << id;
                 openedOffsets << offset;
                 return contextOpens;
@@ -1955,7 +1955,7 @@ private Q_SLOTS:
         QCOMPARE(model.rowCount(), 0);
 
         int contextOpens = 0;
-        controller.setContextOpener([&](const QString &, qreal) {
+        controller.setContextOpener([&](const QString &, qreal, const QString &) {
             ++contextOpens;
             return true;
         });
@@ -1993,7 +1993,7 @@ private Q_SLOTS:
         saveAnchorThenReopen(client, controller, 300, 0.0);
 
         int contextOpens = 0;
-        controller.setContextOpener([&](const QString &, qreal) {
+        controller.setContextOpener([&](const QString &, qreal, const QString &) {
             ++contextOpens;
             return true;
         });
@@ -2024,7 +2024,7 @@ private Q_SLOTS:
         saveAnchorThenReopen(client, controller, 800, -40.0);
 
         int contextOpens = 0;
-        controller.setContextOpener([&](const QString &, qreal) {
+        controller.setContextOpener([&](const QString &, qreal, const QString &) {
             ++contextOpens;
             return true;
         });
@@ -2080,7 +2080,7 @@ private Q_SLOTS:
         controller.setAnchorFileResolver(resolver);
         QStringList opened;
         QList<qreal> offsets;
-        controller.setContextOpener([&](const QString &id, qreal offset) {
+        controller.setContextOpener([&](const QString &id, qreal offset, const QString &) {
             opened << id;
             offsets << offset;
             return true;
