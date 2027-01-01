@@ -75,7 +75,8 @@ public:
     Q_INVOKABLE void clear();
 
     static constexpr int kMaxDismissed = 4096;
-    Q_INVOKABLE QString linkifiedBody(const QString &body) const;
+    Q_INVOKABLE QString linkifiedBody(const QString &body,
+                                      const QString &linkColor = QString()) const;
     Q_INVOKABLE QString linkifiedTopic(const QString &topic) const;
 
     void setUrlCacheLimit(int limit) { m_urlCacheLimit = limit; }

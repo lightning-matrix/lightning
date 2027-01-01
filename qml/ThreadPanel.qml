@@ -428,7 +428,7 @@ Rectangle {
     // linkified the same way MessageDelegate does it.
     readonly property string rootBodyHtml: rootIsPlaceholder ? ""
         : (rootData.formattedBody || "") !== "" ? rootData.formattedBody
-        : app.linkPreviews.linkifiedBody(rootData.body || "")
+        : app.linkPreviews.linkifiedBody(rootData.body || "", "" + AppTheme.link)
     readonly property bool rootHasHiddenSpoiler:
         /spoiler:toggle[^>]*><span[^>]*;color:/.test(rootBodyHtml)
     signal openInRoomRequested(string eventId)

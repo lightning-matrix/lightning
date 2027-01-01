@@ -82,10 +82,11 @@ LinkPreviewController::LinkPreviewController(QObject *parent)
 {
 }
 
-QString LinkPreviewController::linkifiedBody(const QString &body) const
+QString LinkPreviewController::linkifiedBody(const QString &body,
+                                             const QString &linkColor) const
 {
     return MessageHtml::markEmoji(
-        matrix::link_preview::linkifiedMessageHtml(body));
+        matrix::link_preview::linkifiedMessageHtml(body, linkColor));
 }
 
 QString LinkPreviewController::linkifiedTopic(const QString &topic) const
