@@ -876,8 +876,12 @@ bool RichComposition::markdownShowsAs(const QString &markdown,
                       | QTextDocument::MarkdownNoHTML);
     QTextDocument fromHtml;
     fromHtml.setHtml(withImageAlts(html));
+    // A typed <u>x</u> is a tag in the body and formatting in the HTML.
+    static const QRegularExpression keptTag(
+        QStringLiteral("</?(?:sub|sup|del|s|u)>|<br/?>"));
     const auto words = [](const QTextDocument &document) {
-        return comparableText(compose(document).plainBody).remove(QLatin1Char(':'));
+        return comparableText(compose(document).plainBody.remove(keptTag))
+            .remove(QLatin1Char(':'));
     };
     const QString body = words(fromMarkdown);
     const QStringList parts = words(fromHtml).split(hole);

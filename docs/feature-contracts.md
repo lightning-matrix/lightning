@@ -5012,6 +5012,10 @@ live, and the server answers presence. Research and design: vault note
   quote with its words intact, and `_x_`, `*x*` or an indented line typed there
   may come back formatted; the comparison ignores markup characters themselves.
   LOW: `|` lines do not join in the plain box.
+- HTML typed in the Markdown box is sent as text, as in Element, except
+  `<sub>`, `<sup>`, `<del>`, `<s>`, `<u>` (bare, paired and nested properly)
+  and `<br>` / `<br/>` (`kept_html` in `rust/src/timeline.rs`). Known limit:
+  the rich box shows these tags as text and sends them as text.
 - Editing a rich-mode send seeds the box with markdown only when the message is
   entirely bold, italic, strike, inline code and http(s) links, with text that
   needs no escaping, and only when the seed reads back as exactly those runs.

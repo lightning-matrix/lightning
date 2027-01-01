@@ -11131,7 +11131,53 @@ pub(crate) fn mention_plain_body(markdown: &str) -> String {
     out
 }
 
-/// Markdown in which every typed HTML tag reads as text.
+/// Where the typed tags start that keep their meaning. Element's list: no
+/// attributes, and a pair only when both halves are there and nest.
+fn kept_html(
+    markdown: &str,
+    events: &[(pulldown_cmark::Event<'_>, std::ops::Range<usize>)],
+) -> std::collections::HashSet<usize> {
+    use pulldown_cmark::{Event, Tag};
+    const PAIRED: [&str; 5] = ["sub", "sup", "del", "s", "u"];
+    let is_break = |tag: &str| matches!(tag, "<br>" | "<br/>");
+    let mut kept = std::collections::HashSet::new();
+    let mut open: Vec<Vec<(&str, usize)>> = vec![Vec::new()];
+    for (event, range) in events {
+        let text = &markdown[range.start..range.end];
+        match event {
+            Event::Start(tag) => {
+                if matches!(tag, Tag::HtmlBlock) && is_break(text.trim()) {
+                    kept.insert(range.start);
+                }
+                open.push(Vec::new());
+            }
+            Event::End(_) => {
+                open.pop();
+            }
+            Event::InlineHtml(_) if is_break(text) => {
+                kept.insert(range.start);
+            }
+            Event::InlineHtml(_) => {
+                let name = text.trim_start_matches('<').trim_end_matches('>');
+                let Some(siblings) = open.last_mut() else { continue };
+                if PAIRED.contains(&name) {
+                    siblings.push((name, range.start));
+                } else if let Some(at) = name
+                    .strip_prefix('/')
+                    .and_then(|name| siblings.iter().rposition(|(opened, _)| *opened == name))
+                {
+                    kept.insert(siblings[at].1);
+                    kept.insert(range.start);
+                    siblings.truncate(at);
+                }
+            }
+            _ => {}
+        }
+    }
+    kept
+}
+
+/// Markdown in which typed HTML reads as text, but for what `kept_html` keeps.
 fn with_literal_html(markdown: &str) -> std::borrow::Cow<'_, str> {
     use pulldown_cmark::{Event, Options, Parser};
     let mut out = String::new();
@@ -11139,9 +11185,14 @@ fn with_literal_html(markdown: &str) -> std::borrow::Cow<'_, str> {
     if markdown.contains('<') {
         // The options ruma parses with.
         let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
-        for (event, range) in Parser::new_ext(markdown, options).into_offset_iter() {
+        let events: Vec<_> = Parser::new_ext(markdown, options).into_offset_iter().collect();
+        let kept = kept_html(markdown, &events);
+        for (event, range) in events {
             let block = matches!(event, Event::Html(_));
-            if !(block || matches!(event, Event::InlineHtml(_))) || range.start < copied {
+            if !(block || matches!(event, Event::InlineHtml(_)))
+                || range.start < copied
+                || kept.contains(&range.start)
+            {
                 continue;
             }
             out.push_str(&markdown[copied..range.start]);
@@ -14010,6 +14061,21 @@ mod tests {
         assert_eq!(sent("a <!-- b --> c"), "a &lt;!-- b --&gt; c");
         assert_eq!(sent("**k** <i>*x*</i>"), "<strong>k</strong> &lt;i&gt;<em>x</em>&lt;/i&gt;");
         assert_eq!(sent("`<b>` and **k**"), "<code>&lt;b&gt;</code> and <strong>k</strong>");
+        for kept in ["<u>x</u>", "H<sub>2</sub>O", "x<sup>2</sup>", "<del>x</del>", "<s>x</s>",
+                     "a<br>b", "<u>a <s>b</s></u>"] {
+            assert_eq!(sent(kept), kept);
+        }
+        assert_eq!(sent("a<br/>b"), "a<br>b");
+        assert_eq!(sent("<u>**x**</u>"), "<u><strong>x</strong></u>");
+        assert_eq!(sent("a\n\n<br>\n\nb"), "<p>a</p>\n<br>\n<p>b</p>\n");
+        assert_eq!(sent("a <u> b"), "a &lt;u&gt; b");
+        assert_eq!(sent("a </u> b"), "a &lt;/u&gt; b");
+        assert_eq!(sent("<u>a<u>b</u>"), "&lt;u&gt;a<u>b</u>");
+        assert_eq!(sent("<u><s>a</u></s>"), "<u>&lt;s&gt;a</u>&lt;/s&gt;");
+        assert_eq!(sent("<u>**a</u>**"), "&lt;u&gt;<strong>a&lt;/u&gt;</strong>");
+        assert_eq!(sent("`<u>x</u>`"), "<code>&lt;u&gt;x&lt;/u&gt;</code>");
+        let styled = sent("<u class=\"a\">x</u>");
+        assert!(styled.starts_with("&lt;u class=") && styled.ends_with("x&lt;/u&gt;"), "{styled}");
         assert_eq!(sent("a --- b"), "");
         assert_eq!(sent("1 < 2"), "");
         assert!(sent("<https://example.org>").contains("href=\"https://example.org\""));
