@@ -150,6 +150,7 @@ private:
         bool hydrating = false;
         bool timelineHeld = false;
         QString threadRoot;
+        QString settingsThreadRoot;
         QString membershipLoss;
     };
 

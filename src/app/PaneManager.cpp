@@ -320,15 +320,17 @@ void PaneManager::syncThread(Entry &entry)
         }
         return;
     }
-    if (entry.threadRoot.isEmpty()) {
+    const QString root = entry.settingsThreadRoot.isEmpty()
+        ? entry.threadRoot : std::exchange(entry.settingsThreadRoot, {});
+    if (root.isEmpty()) {
         if (entry.panelOwned && thread->active())
             thread->close();
         return;
     }
     if (thread->active() && thread->roomId() == entry.pane->roomId()
-        && thread->rootEventId() == entry.threadRoot)
+        && thread->rootEventId() == root)
         return;
-    thread->openThread(entry.pane->roomId(), entry.threadRoot);
+    thread->openThread(entry.pane->roomId(), root);
     entry.pane->advanceThreadComposerGeneration();
 }
 
@@ -476,8 +478,8 @@ void PaneManager::attachPane(ConversationPane *pane)
             if (pane->threadRootId().isEmpty()) {
                 // Closed or changed in the panel: no refresh may bring it back.
                 // A session that ends closes it too, which is not the reader's doing.
-                if (m_refreshing || m_suppressRefresh || !m_client
-                    || !m_client->isLoggedIn())
+                if (m_refreshing || m_suppressRefresh || m_settingsCovered
+                    || !m_client || !m_client->isLoggedIn())
                     return;
                 const QString root = thread->rootEventId();
                 for (Entry &entry : m_entries) {
@@ -814,6 +816,10 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
             entry.atLatest = old.atLatest;
             entry.hydrating = old.hydrating;
             entry.threadFailed = old.threadFailed;
+            if (old.id == record.id && entry.pane->roomId() == record.room
+                && old.threadRoot == record.thread
+                && old.panelOwned == record.threadPanel)
+                entry.settingsThreadRoot = old.settingsThreadRoot;
         }
         attachPane(entry.pane);
         next.append(entry);
@@ -1111,6 +1117,7 @@ void PaneManager::setPaneTarget(const QString &paneId, const QString &room,
     entry.hydrating = false;
     m_suppressRefresh = true;
     entry.threadRoot = threadRoot;
+    entry.settingsThreadRoot.clear();
     entry.threadFailed = false;
     entry.atLatest = false;
     entry.panelOwned = false;
@@ -1134,6 +1141,7 @@ void PaneManager::setThreadPanel(const QString &paneId, const QString &root,
         return;
     Entry &entry = m_entries[index];
     entry.threadRoot = open ? root : QString();
+    entry.settingsThreadRoot.clear();
     entry.panelOwned = open;
     if (entry.visible) {
         if (!open && entry.pane && entry.pane->thread()->active())
@@ -1167,6 +1175,16 @@ void PaneManager::setScreenVisibility(bool mainShown, bool settingsCovered)
 {
     if (m_mainScreenShown == mainShown && m_settingsCovered == settingsCovered)
         return;
+    if (settingsCovered && !m_settingsCovered) {
+        for (Entry &entry : m_entries) {
+            entry.settingsThreadRoot.clear();
+            if (!entry.pane || !entry.pane->threadRootId().isEmpty())
+                continue;
+            const ThreadController *thread = entry.pane->thread();
+            if (thread && thread->active() && thread->roomId() == entry.pane->roomId())
+                entry.settingsThreadRoot = thread->rootEventId();
+        }
+    }
     m_mainScreenShown = mainShown;
     m_settingsCovered = settingsCovered;
     refreshAvailability();

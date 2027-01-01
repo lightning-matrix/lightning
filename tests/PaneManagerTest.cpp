@@ -1724,7 +1724,7 @@ private Q_SLOTS:
         QVERIFY(contextVisible());
     }
 
-    void settingsHideDoesNotReopenThread()
+    void settingsHideRestoresWorkspaceThread()
     {
         AppController app(AppController::MockBackend, false, inMemoryKeyring());
         QVERIFY(signIn(app, kAlice));
@@ -1776,6 +1776,48 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(paneB->thread()->active(), 3000);
         QCOMPARE(paneB->thread()->rootEventId(), root);
         QVERIFY(mock->openThreadViewsForTest().contains(threadId));
+    }
+
+    void settingsRestoresControllerOpenedSideThreadsWithoutSavingThem()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        app.setCurrentRoomId(kRoomA);
+        app.workspaces()->openInNewPane(kRoomB);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        ConversationPane *paneA = app.panes()->paneForRoom(kRoomA);
+        ConversationPane *paneB = app.panes()->paneForRoom(kRoomB);
+        QVERIFY(paneA && paneB);
+        const QString rootA = firstThreadRoot(mock, kRoomA);
+        const QString rootB = firstThreadRoot(mock, kRoomB);
+        QVERIFY(!rootA.isEmpty() && !rootB.isEmpty());
+        app.workspaces()->flushNow();
+        const QByteArray workspace = app.settings()->workspacesJson(kAlice);
+        QVERIFY(!workspace.isEmpty());
+        QVERIFY(!workspace.contains("\"threadPanel\":true"));
+
+        paneA->thread()->openThreadAt(kRoomA, rootA, QString());
+        paneB->thread()->openThread(kRoomB, rootB);
+        QTRY_COMPARE_WITH_TIMEOUT(paneA->thread()->rootEventId(), rootA, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(paneB->thread()->rootEventId(), rootB, 3000);
+        app.showSettings();
+        QVERIFY(!paneA->thread()->active());
+        QVERIFY(!paneB->thread()->active());
+        QVERIFY(app.showMain());
+        QTRY_COMPARE_WITH_TIMEOUT(paneA->thread()->rootEventId(), rootA, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(paneB->thread()->rootEventId(), rootB, 3000);
+        app.workspaces()->flushNow();
+        QCOMPARE(app.settings()->workspacesJson(kAlice), workspace);
+
+        paneA->thread()->close();
+        app.showSettings();
+        QVERIFY(app.showMain());
+        QTRY_COMPARE_WITH_TIMEOUT(paneB->thread()->rootEventId(), rootB, 3000);
+        QVERIFY(!paneA->thread()->active());
+        app.workspaces()->flushNow();
+        QCOMPARE(app.settings()->workspacesJson(kAlice), workspace);
     }
 
     void membershipLossWhileSettingsShownStillClosesTimeline()
