@@ -828,6 +828,29 @@ private Q_SLOTS:
         QCOMPARE(client.openPlaces(), 0);
     }
 
+    void aPasteStillBeingEncodedWaitsInTheRoomItWasPastedIn()
+    {
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        const QString room = QStringLiteral("!room:example.org");
+        composer.setRoomId(room);
+        PoolHold hold;
+        QVERIFY(hold.held());
+        QVERIFY(pasteLargePicture(composer));
+        composer.setRoomId(QStringLiteral("!other:example.org"));
+        QVERIFY(composer.pasteFromClipboard());
+
+        hold.release();
+        QTRY_COMPARE(composer.attachments()->rowCount(), 1);
+        composer.setRoomId(room);
+        QCOMPARE(composer.attachments()->rowCount(), 1);
+        QCOMPARE(client.byteSends, 0);
+        composer.send();
+        QTRY_COMPARE(client.byteSends, 1);
+        QCOMPARE(client.wire(room), QStringList{client.lastFilename});
+    }
+
     void aPasteOfAnEndedSessionIsNeverSentAndGivesUpItsPlace()
     {
         FakeClient client;
@@ -1199,8 +1222,12 @@ private Q_SLOTS:
             QCOMPARE(client.openPlaces(), 0);
         }
 
-        // A sent paste from threadA must stay parked with threadA after leaving it.
+        // The unsent one waits with threadA.
         composer.setThreadTargetRootId(threadA);
+        QCOMPARE(composer.attachments()->rowCount(), 1);
+        composer.attachments()->removeAt(0);
+
+        // A sent paste from threadA must stay parked with threadA after leaving it.
         PoolHold hold;
         QVERIFY(hold.held());
         QVERIFY(pasteLargePicture(composer));
