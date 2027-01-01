@@ -424,6 +424,8 @@ private slots:
         QTRY_VERIFY(id->isVisible() && id->width() > 0);
         QPointF p;
         QVERIFY(testsupport::settledScenePoint(m_window, id, &p));
+        const qreal height = m_dialog->property("height").toReal();
+        const qreal y = m_dialog->property("y").toReal();
         QTest::mouseDClick(m_window, Qt::LeftButton, Qt::NoModifier, p.toPoint());
         QTRY_COMPARE(QGuiApplication::clipboard()->text(),
                      QStringLiteral("@bob:mock.local"));
@@ -432,6 +434,12 @@ private slots:
         QVERIFY(notice->isVisible());
         QCOMPARE(notice->property("text").toString(),
                  QStringLiteral("Matrix ID copied"));
+        QPointF after;
+        QVERIFY(testsupport::settledScenePoint(m_window, id, &after));
+        QCOMPARE(after, p);
+        QCOMPARE(m_dialog->property("height").toReal(), height);
+        QCOMPARE(m_dialog->property("y").toReal(), y);
+        QTRY_VERIFY(!notice->isVisible());
     }
     void aLongBioScrollsInsideACappedBoxAndKeepsTheActionsOnTheCard()
     {

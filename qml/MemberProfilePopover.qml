@@ -575,10 +575,10 @@ Popup {
         idClipboard.copy()
         if (typeof app !== "undefined" && typeof app.noteClipboardCopy === "function") app.noteClipboardCopy()
         idClipboard.text = ""
-        copiedNotice.text = notice
-        copiedNotice.visible = true
+        root.copiedText = notice
         copiedTimer.restart()
     }
+    property string copiedText: ""
 
     function copyUserId() {
         root._copy(root.userId, qsTr("Matrix ID copied"))
@@ -2134,18 +2134,44 @@ Popup {
                 }
             }
 
-            Label {
-                id: copiedNotice
-                objectName: "profileCopiedNotice"
-                visible: false
-                text: ""
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.textMeta
-                Accessible.name: text
+            // Takes no height: a card that grows moves the Message button under
+            // the mouse.
+            Item {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 0
+                Layout.topMargin: -parent.spacing
+                z: 20
+                Rectangle {
+                    visible: root.copiedText.length > 0
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: -AppTheme.spacing12
+                    width: Math.min(parent.width, copiedNotice.implicitWidth
+                                                  + 2 * AppTheme.spacing8)
+                    height: copiedNotice.implicitHeight + 2 * AppTheme.spacing4
+                    radius: AppTheme.radiusSm
+                    color: AppTheme.stormPanel
+                    border.width: 1
+                    border.color: AppTheme.stormBorder
+                    Label {
+                        id: copiedNotice
+                        objectName: "profileCopiedNotice"
+                        anchors.centerIn: parent
+                        width: parent.width - 2 * AppTheme.spacing8
+                        horizontalAlignment: Text.AlignHCenter
+                        elide: Label.ElideRight
+                        text: root.copiedText
+                        textFormat: Text.PlainText
+                        color: AppTheme.textPrimary
+                        font.family: AppTheme.uiFont
+                        font.pixelSize: AppTheme.textMeta
+                        Accessible.name: text
+                    }
+                }
                 Timer {
                     id: copiedTimer
                     interval: 1500
-                    onTriggered: copiedNotice.visible = false
+                    onTriggered: root.copiedText = ""
                 }
             }
             TextEdit {
