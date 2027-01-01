@@ -133,29 +133,43 @@ fn bundled_edit(event: &TimelineEvent) -> Option<Edit> {
 }
 
 /// The event with the content of its latest valid edit.
-fn as_edited(event: &TimelineEvent, edits: &[Edit]) -> Option<AnySyncTimelineEvent> {
-    let mut value = event.raw().deserialize_as::<Value>().ok()?;
-    let latest = edits
-        .iter()
-        .filter(|(edit, encryption)| {
+fn as_edited(room: &RoomId, event: &TimelineEvent, edits: &[Edit]) -> Option<AnySyncTimelineEvent> {
+    let value = event.raw().deserialize_as::<Value>().ok()?;
+    edits.iter()
+        .filter_map(|(edit, encryption)| {
+            let edit_room = edit.raw().get_field::<OwnedRoomId>("room_id").ok()?;
+            if from_another_room(edit_room.as_deref(), room) {
+                return None;
+            }
             matrix_sdk::check_validity_of_replacement_events(
                 event.raw(),
                 event.encryption_info().map(|i| &**i),
                 edit.raw(),
                 encryption.as_deref(),
             )
-            .is_ok()
+            .ok()?;
+            let rank = (
+                edit.raw().get_field::<u64>("origin_server_ts").ok()??,
+                edit.event_id()?,
+            );
+            let edit = edit.raw().deserialize_as::<Value>().ok()?;
+            let edit = crate::replacement::parse(&edit)?;
+            if !crate::replacement::complete_message(edit.new_content) {
+                return None;
+            }
+            let mut projected = value.clone();
+            projected["content"] = edit.new_content.clone();
+            let parsed = serde_json::from_value(projected).ok()?;
+            if !matches!(&parsed, AnySyncTimelineEvent::MessageLike(
+                AnySyncMessageLikeEvent::RoomMessage(SyncMessageLikeEvent::Original(_))
+            )) || describe(&parsed).0 == "other" {
+                return None;
+            }
+            Some((rank, parsed))
         })
-        .filter_map(|(edit, _)| edit.raw().deserialize_as::<Value>().ok())
-        .filter(|edit| {
-            crate::replacement::parse(edit)
-                .is_some_and(|edit| crate::replacement::complete_message(edit.new_content))
-        })
-        .max_by_key(|edit| edit.get("origin_server_ts").and_then(Value::as_u64));
-    if let Some(content) = latest.as_ref().and_then(|edit| edit.pointer("/content/m.new_content")) {
-        value["content"] = content.clone();
-    }
-    serde_json::from_value(value).ok()
+        .max_by(|(left, _), (right, _)| left.cmp(right))
+        .map(|(_, parsed)| parsed)
+        .or_else(|| serde_json::from_value(value).ok())
 }
 
 fn from_another_room(event_room: Option<&RoomId>, room: &RoomId) -> bool {
@@ -272,7 +286,7 @@ pub(crate) fn fetch_pinned(
             let parsed = match loaded.ok().filter(|_| !foreign) {
                 Some(event) => {
                     let edits = known_edits(&room, &event_id, &event).await;
-                    as_edited(&event, &edits)
+                    as_edited(room.room_id(), &event, &edits)
                 }
                 None => None,
             };
@@ -423,43 +437,85 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_pinned_message_shows_its_latest_valid_edit() {
-        let event = |value: Value| {
-            TimelineEvent::from_plaintext(Raw::from_json_string(value.to_string()).unwrap())
-        };
-        let message = json!({
+    fn event(value: Value) -> TimelineEvent {
+        TimelineEvent::from_plaintext(Raw::from_json_string(value.to_string()).unwrap())
+    }
+
+    fn message() -> Value {
+        json!({
             "type": "m.room.message", "event_id": "$m:example.org",
             "sender": "@alice:example.org", "origin_server_ts": 1000,
             "content": { "msgtype": "m.text", "body": "before" },
-        });
-        let edit = |id: &str, sender: &str, body: &str, ts: u64| json!({
+        })
+    }
+
+    fn edit(id: &str, body: &str, ts: u64) -> Value {
+        json!({
             "type": "m.room.message", "event_id": id,
-            "sender": sender, "origin_server_ts": ts,
+            "sender": "@alice:example.org", "origin_server_ts": ts,
             "content": {
                 "msgtype": "m.text", "body": format!("* {body}"),
                 "m.new_content": { "msgtype": "m.text", "body": body },
                 "m.relates_to": { "rel_type": "m.replace", "event_id": "$m:example.org" },
             },
-        });
-        let shown = |event: &TimelineEvent, edits: &[Edit]| {
-            describe(&as_edited(event, edits).expect("a message")).1
-        };
-        let alice = "@alice:example.org";
-        let edits = [
-            (event(edit("$e2:example.org", alice, "latest", 3000)), None),
-            (event(edit("$e1:example.org", alice, "older", 2000)), None),
-            (event(edit("$e3:example.org", "@mallory:example.org", "forged", 4000)), None),
-        ];
-        assert_eq!(shown(&event(message.clone()), &[]), "before");
-        assert_eq!(shown(&event(message.clone()), &edits), "latest");
+        })
+    }
 
-        let mut bundled = message;
+    fn shown(event: &TimelineEvent, edits: &[Edit]) -> String {
+        let room = RoomId::parse("!here:example.org").unwrap();
+        describe(&as_edited(&room, event, edits).expect("a message")).1
+    }
+
+    #[test]
+    fn a_pinned_message_shows_its_latest_valid_edit() {
+        let mut forged = edit("$e3:example.org", "forged", 4000);
+        forged["sender"] = json!("@mallory:example.org");
+        let edits = [
+            (event(edit("$e2:example.org", "latest", 3000)), None),
+            (event(edit("$e1:example.org", "older", 2000)), None),
+            (event(forged), None),
+        ];
+        assert_eq!(shown(&event(message()), &[]), "before");
+        assert_eq!(shown(&event(message()), &edits), "latest");
+
+        let mut bundled = message();
         bundled["unsigned"] = json!({ "m.relations": {
-            "m.replace": edit("$e4:example.org", alice, "bundled", 5000) } });
+            "m.replace": edit("$e4:example.org", "bundled", 5000) } });
         let bundled = event(bundled);
         let edit = bundled_edit(&bundled).expect("a bundled edit");
         assert_eq!(shown(&bundled, &[edit]), "bundled");
+    }
+
+    #[test]
+    fn a_pin_rejects_an_explicit_foreign_room_in_a_bundled_edit() {
+        let mut edited = edit("$e:example.org", "foreign", 2000);
+        edited["room_id"] = json!("!there:example.org");
+        let mut bundled = message();
+        bundled["unsigned"] = json!({ "m.relations": { "m.replace": edited } });
+        let bundled = event(bundled);
+        assert_eq!(shown(&bundled, &[bundled_edit(&bundled).unwrap()]), "before");
+    }
+
+    #[test]
+    fn a_pin_skips_an_unshowable_newest_edit() {
+        let mut broken = edit("$new:example.org", "broken", 3000);
+        broken["content"]["m.new_content"] = json!({ "body": "broken" });
+        let edits = [
+            (event(broken), None),
+            (event(edit("$old:example.org", "valid", 2000)), None),
+        ];
+        let original = event(message());
+        assert_eq!(shown(&original, &edits), "valid");
+        assert_eq!(shown(&original, &edits[..1]), "before");
+    }
+
+    #[test]
+    fn a_pin_breaks_edit_timestamp_ties_by_event_id() {
+        let edits = [
+            (event(edit("$z:example.org", "winner", 2000)), None),
+            (event(edit("$a:example.org", "loser", 2000)), None),
+        ];
+        assert_eq!(shown(&event(message()), &edits), "winner");
     }
 
     #[test]
