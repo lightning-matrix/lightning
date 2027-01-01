@@ -9718,13 +9718,15 @@ bool AppController::showMain()
 void AppController::showSettings()
 {
     primaryPane()->composer()->setRoomId({});
-    if (primaryPane()->thread()) {
-        primaryPane()->thread()->close();
-        primaryPane()->thread()->closeList();
-    }
     if (m_eventContext)
         m_eventContext->close();
+    // Covers the panes first: a side thread they close comes back afterwards.
     setCurrentScreen(SettingsScreen);
+    if (ThreadController *thread = primaryPane()->thread()) {
+        if (thread->active())
+            thread->close();
+        thread->closeList();
+    }
 }
 
 void AppController::openArchiveViewer()
