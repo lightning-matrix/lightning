@@ -2159,12 +2159,17 @@ Item {
         }
     }
 
+    // Room for three faces and a count, whoever has read the message: text
+    // must not reflow while receipts come and go.
+    readonly property real receiptRailWidth:
+        Math.max(60, receiptStripLoader.rowWidth)
     readonly property real receiptRailReserve:
-        (!root.bubbleMode && receiptStripLoader.visible)
+        (!root.bubbleMode && root.receiptsMode !== 2 && !root.isVirtualRow
+         && !model.redacted)
         ? Math.max(0, (bubble.logicalX + bubble.width)
                       - Math.max(root.avatarGutterWidth,
                                  receiptStripLoader.width
-                                 - receiptStripLoader.rowWidth)
+                                 - root.receiptRailWidth)
                       + AppTheme.spacingXS)
         : 0
 

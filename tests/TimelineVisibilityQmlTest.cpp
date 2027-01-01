@@ -638,6 +638,32 @@ private Q_SLOTS:
         QCOMPARE(toggled.root->implicitHeight(), hidden.root->implicitHeight());
     }
 
+    void theTextKeepsItsWidthWhoeverHasReadIt()
+    {
+        AppController app(AppController::MockBackend);
+        app.settings()->setMessageLayout(0);
+        QVariantMap f = baseFixture();
+        f.insert(QStringLiteral("body"),
+                 QStringLiteral("a long message that wraps ").repeated(20));
+        qreal width = -1;
+        qreal height = -1;
+        for (const int readers : {0, 1, 2, 3, 4, 12}) {
+            f.insert(QStringLiteral("readReceipts"), receipts(readers));
+            f.insert(QStringLiteral("readReceiptsTotal"), readers);
+            Delegate d;
+            QVERIFY(build(app, f, d));
+            auto *body = find(d, "messageBody");
+            QVERIFY(body && body->width() > 0);
+            if (width < 0) {
+                width = body->width();
+                height = d.root->implicitHeight();
+            }
+            QVERIFY2(body->width() == width && d.root->implicitHeight() == height,
+                     qPrintable(QStringLiteral("%1 readers: %2")
+                                    .arg(readers).arg(diag(d))));
+        }
+    }
+
     void receiptsOnHoverHoldTheirPlaceAndAppearOnHoverOrSelection()
     {
         AppController app(AppController::MockBackend);
