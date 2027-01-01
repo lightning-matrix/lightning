@@ -16,7 +16,7 @@ jobs:
       - name: Fetch the built package
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download 53145606339 -R "$GITHUB_REPOSITORY" -n lightning-macos -D pkg
+        run: gh run download 53174374483 -R "$GITHUB_REPOSITORY" -n lightning-macos -D pkg
       - name: Start and quit (signed-in)
         env:
           PYTHONUNBUFFERED: '1'
