@@ -68,6 +68,8 @@ void RoomHistory::prune(const Openable &openable)
         if (i <= m_cursor)
             ++keptUpToCursor;
     }
+    if (m_homeSpaceId.startsWith(QLatin1Char('!')) && !openable(m_homeSpaceId))
+        m_homeAhead = false;
     m_entries = kept;
     m_cursor = keptUpToCursor - 1;
     if (m_entries.isEmpty())

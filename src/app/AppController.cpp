@@ -9718,13 +9718,15 @@ bool AppController::showMain()
 void AppController::showSettings()
 {
     primaryPane()->composer()->setRoomId({});
-    if (primaryPane()->thread()) {
-        primaryPane()->thread()->close();
-        primaryPane()->thread()->closeList();
-    }
     if (m_eventContext)
         m_eventContext->close();
+    // Covers the panes first: a side thread they close comes back afterwards.
     setCurrentScreen(SettingsScreen);
+    if (ThreadController *thread = primaryPane()->thread()) {
+        if (thread->active())
+            thread->close();
+        thread->closeList();
+    }
 }
 
 void AppController::openArchiveViewer()
@@ -10991,7 +10993,8 @@ bool AppController::stepRoomHistory(bool forward)
         return false;
     const auto openable = [this](const QString &roomId) {
         const RoomInfo info = m_client->roomInfo(roomId);
-        return !info.id.isEmpty() && info.membership != RoomInfo::Left;
+        return !info.id.isEmpty() && info.membership != RoomInfo::Left
+            && (!info.isSpace || info.membership == RoomInfo::Joined);
     };
     const auto place = forward
         ? roomHistory().forwardPlace(openable)

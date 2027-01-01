@@ -32,6 +32,15 @@ WorkspaceController::WorkspaceController(PaneManager *panes,
                 Q_EMIT workspacesChanged();
             }
         });
+        connect(m_panes, &PaneManager::sideThreadChanged, this,
+                [this](const QString &paneId, const QString &root) {
+            // A thread another pane already shows is not recorded twice.
+            if ((root.isEmpty() || !m_set.setThreadPanel(paneId, root, true))
+                && !m_set.setThreadPanel(paneId, QString(), false))
+                return;
+            markDirty();
+            Q_EMIT workspacesChanged();
+        });
     }
 }
 

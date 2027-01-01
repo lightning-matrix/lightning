@@ -475,13 +475,19 @@ void PaneManager::attachPane(ConversationPane *pane)
             // A room pane's side thread is owned by the panel, not the pane.
             if (pane->threadRootId().isEmpty()) {
                 // Closed or changed in the panel: no refresh may bring it back.
-                if (m_refreshing || m_suppressRefresh)
+                // A session that ends closes it too, which is not the reader's doing.
+                if (m_refreshing || m_suppressRefresh || !m_client
+                    || !m_client->isLoggedIn())
                     return;
+                const QString root = thread->rootEventId();
                 for (Entry &entry : m_entries) {
-                    if (entry.pane != pane || !entry.panelOwned)
+                    if (entry.pane != pane || !entry.panelOwned
+                        || entry.threadRoot == root)
                         continue;
-                    entry.threadRoot = thread->rootEventId();
+                    entry.threadRoot = root;
                     entry.panelOwned = thread->active();
+                    Q_EMIT sideThreadChanged(entry.id, root);
+                    return;
                 }
                 return;
             }

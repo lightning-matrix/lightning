@@ -58,7 +58,8 @@ WheelHandler {
             : scrollTarget.originY + scrollTarget.contentHeight
               + scrollTarget.bottomMargin - scrollTarget.height)
 
-    // A list of rows moves by whole rows instead of a share of its height.
+    // A list moves by 2, 3 or 5 average rows instead of a share of its height.
+    // Section headers count into that average, so a notch may end inside a row.
     property bool byRow: false
     function notchDistance(controller) {
         var t = root.scrollTarget
