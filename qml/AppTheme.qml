@@ -49,6 +49,23 @@ QtObject {
     readonly property FontMetrics headerTopicMetrics: FontMetrics {
         font: Qt.font({ family: root.uiFont, pixelSize: root.textMeta })
     }
+    readonly property int receiptCountLimit: 99
+    function receiptCountLabel(count) {
+        return count > receiptCountLimit ? receiptCountLimit + "+" : "+" + count
+    }
+    readonly property FontMetrics receiptCountMetrics: FontMetrics {
+        font: Qt.font({ family: root.uiFont, pixelSize: root.fontMicro,
+                        weight: root.weightBold })
+    }
+    readonly property real receiptCountWidth: {
+        let widest = receiptCountMetrics.font.pixelSize
+        for (let count = 1; count <= receiptCountLimit + 1; ++count) {
+            const label = receiptCountLabel(count)
+            widest = Math.max(widest, receiptCountMetrics.advanceWidth(label),
+                              receiptCountMetrics.boundingRect(label).width)
+        }
+        return Math.ceil(widest)
+    }
     readonly property int headerBandHeight: compactDensity
         ? Math.max(48, Math.ceil(headerTitleMetrics.lineSpacing
                                  + headerTopicMetrics.lineSpacing)

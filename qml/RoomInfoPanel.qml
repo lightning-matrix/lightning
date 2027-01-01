@@ -1592,6 +1592,8 @@ Rectangle {
 
         ColumnLayout {
             visible: root.section === "pinned" && root.pinnedAvailable
+            // A pinned message may have been edited since the list was read.
+            onVisibleChanged: if (visible && app.pinned) app.pinned.refresh()
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: AppTheme.spacing8

@@ -1559,8 +1559,14 @@ private Q_SLOTS:
         auto *paragraph = rows.at(0)->findChild<QQuickItem *>(
             QStringLiteral("messageSegmentText"));
         QVERIFY(paragraph != nullptr);
-        QCOMPARE(paragraph->width(), cap);
-        QVERIFY(paragraph->property("contentWidth").toReal() <= cap + 0.5);
+        auto *column = h.row->findChild<QQuickItem *>(
+            QStringLiteral("messageContentColumn"));
+        QVERIFY(column);
+        const qreal availableWidth = column->width()
+            - h.row->property("receiptRailReserve").toReal();
+        const qreal paragraphCap = std::min(cap, availableWidth);
+        QCOMPARE(paragraph->width(), paragraphCap);
+        QVERIFY(paragraph->property("contentWidth").toReal() <= paragraphCap + 0.5);
         QVERIFY2(paragraph->property("lineCount").toInt() > 1,
                  "the paragraph did not wrap at the cap");
     }
