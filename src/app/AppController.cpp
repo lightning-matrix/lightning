@@ -10993,7 +10993,8 @@ bool AppController::stepRoomHistory(bool forward)
         return false;
     const auto openable = [this](const QString &roomId) {
         const RoomInfo info = m_client->roomInfo(roomId);
-        return !info.id.isEmpty() && info.membership != RoomInfo::Left;
+        return !info.id.isEmpty() && info.membership != RoomInfo::Left
+            && (!info.isSpace || info.membership == RoomInfo::Joined);
     };
     const auto place = forward
         ? roomHistory().forwardPlace(openable)

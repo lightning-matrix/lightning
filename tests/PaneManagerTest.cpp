@@ -554,6 +554,22 @@ private Q_SLOTS:
         QCOMPARE(app.currentRoomId(), kRoomB);
     }
 
+    void forwardDoesNotReturnToASpaceThatWasLeft()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        app.setCurrentRoomId(kRoomC);
+        app.openSpaceHome(kRoomD);
+        QVERIFY(app.navigateRoomBack());
+        QCOMPARE(app.currentRoomId(), kRoomC);
+        mock->setRoomMembershipForTest(kRoomD, RoomInfo::Left);
+        QVERIFY(!app.navigateRoomForward());
+        QCOMPARE(app.currentRoomId(), kRoomC);
+        QVERIFY(app.spaces()->activeSpaceId().isEmpty());
+    }
+
     void aClosedSideThreadStaysClosedWhenAnotherPaneOpens()
     {
         AppController app(AppController::MockBackend, false, inMemoryKeyring());
