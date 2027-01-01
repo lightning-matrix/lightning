@@ -259,7 +259,7 @@ SYNAPSE_VENV="$WORKDIR/synapse-venv"
 "$BASE_PY" -m venv "$SYNAPSE_VENV" || die "Failed to create Python venv"
 "$SYNAPSE_VENV/bin/python" -m pip install --quiet --upgrade pip >>"$OUT_DIR/pip-synapse.log" 2>&1 || die "pip upgrade failed (see out/pip-synapse.log)"
 say "Installing matrix-synapse from PyPI (preferring wheels)..."
-"$SYNAPSE_VENV/bin/python" -m pip install --prefer-binary matrix-synapse >>"$OUT_DIR/pip-synapse.log" 2>&1 || die "pip install matrix-synapse failed (see out/pip-synapse.log)"
+"$SYNAPSE_VENV/bin/python" -m pip install --prefer-binary matrix-synapse "prometheus-client<0.22" >>"$OUT_DIR/pip-synapse.log" 2>&1 || die "pip install matrix-synapse failed (see out/pip-synapse.log)"
 SYNAPSE_VER=$("$SYNAPSE_VENV/bin/python" -c 'import synapse; print(synapse.__version__)' 2>/dev/null || echo "unknown")
 say "Installed matrix-synapse $SYNAPSE_VER (elapsed $(elapsed_secs)s)"
 
