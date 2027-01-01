@@ -11,10 +11,13 @@ Rectangle {
     property string actionHint: ""
     property int duration: 6000
     property int actionDuration: 10000
-    // True while the pointer is on the action or it has keyboard focus: the
-    // timer does not run then (WCAG 2.2.1), and restarts when it ends.
+    property int maxDuration: 30000
+    // True while the pointer or the keyboard focus is on a button: the timer
+    // does not run then (WCAG 2.2.1), up to maxDuration, and restarts after.
     readonly property bool paused: actionHover.containsMouse
                                    || actionButton.activeFocus
+                                   || closeButton.hovered
+                                   || closeButton.activeFocus
     readonly property bool dismissTimerRunning: hideTimer.running
     property bool shown: false
     signal actionTriggered()
@@ -23,6 +26,7 @@ Rectangle {
         root.message = text
         root.actionText = action === undefined ? "" : action
         root.shown = true
+        limitTimer.restart()
         if (!root.paused)
             hideTimer.restart()
     }
@@ -35,6 +39,10 @@ Rectangle {
     function dismiss() {
         root.shown = false
         hideTimer.stop()
+        limitTimer.stop()
+        // An invisible item keeps the focus, and would pause the next notice.
+        actionButton.focus = false
+        closeButton.focus = false
     }
 
     objectName: "themeToast"
@@ -53,7 +61,12 @@ Rectangle {
         interval: root.actionText.length > 0
                   ? Math.max(root.duration, root.actionDuration)
                   : root.duration
-        onTriggered: root.shown = false
+        onTriggered: root.dismiss()
+    }
+    Timer {
+        id: limitTimer
+        interval: root.maxDuration
+        onTriggered: root.dismiss()
     }
 
     RowLayout {
@@ -125,6 +138,15 @@ Rectangle {
                     root.actionTriggered()
                 }
             }
+        }
+        IconButton {
+            id: closeButton
+            objectName: "themeToastClose"
+            size: "sm"
+            iconName: "close"
+            iconColorOverride: AppTheme.editorText
+            Accessible.name: qsTr("Dismiss")
+            onClicked: root.dismiss()
         }
     }
 }
