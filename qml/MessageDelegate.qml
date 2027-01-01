@@ -2196,9 +2196,9 @@ Item {
 
     readonly property real bubbleReceiptInset:
         (root.bubbleMode && !root.ownBubbleReceiptFooter
-         && model.isOwn !== true
-         && receiptStripLoader.visible && receiptStripLoader.rowWidth > 0)
-        ? receiptStripLoader.rowWidth + AppTheme.spacingXS
+         && model.isOwn !== true && root.receiptsMode !== 2
+         && !root.isVirtualRow && !model.redacted)
+        ? root.receiptRailWidth + AppTheme.spacingXS
         : 0
 
     // From root.width, not bubbleRow.width: the polished row width lags a resize.

@@ -638,11 +638,20 @@ private Q_SLOTS:
         QCOMPARE(toggled.root->implicitHeight(), hidden.root->implicitHeight());
     }
 
+    void theTextKeepsItsWidthWhoeverHasReadIt_data()
+    {
+        QTest::addColumn<int>("layout");
+        QTest::newRow("modern") << 0;
+        QTest::newRow("bubbles") << 1;
+        QTest::newRow("compact") << 2;
+    }
     void theTextKeepsItsWidthWhoeverHasReadIt()
     {
+        QFETCH(int, layout);
         AppController app(AppController::MockBackend);
-        app.settings()->setMessageLayout(0);
+        app.settings()->setMessageLayout(layout);
         QVariantMap f = baseFixture();
+        f.insert(QStringLiteral("isOwn"), false);
         f.insert(QStringLiteral("body"),
                  QStringLiteral("a long message that wraps ").repeated(20));
         qreal width = -1;
