@@ -11131,11 +11131,98 @@ pub(crate) fn mention_plain_body(markdown: &str) -> String {
     out
 }
 
+/// Where the typed tags start that keep their meaning. Element's list: no
+/// attributes, and a pair only when both halves are there and nest.
+fn kept_html(
+    markdown: &str,
+    events: &[(pulldown_cmark::Event<'_>, std::ops::Range<usize>)],
+) -> std::collections::HashSet<usize> {
+    use pulldown_cmark::{Event, Tag};
+    const PAIRED: [&str; 5] = ["sub", "sup", "del", "s", "u"];
+    let is_break = |tag: &str| matches!(tag, "<br>" | "<br/>");
+    let mut kept = std::collections::HashSet::new();
+    let mut open: Vec<Vec<(&str, usize)>> = vec![Vec::new()];
+    for (event, range) in events {
+        let text = &markdown[range.start..range.end];
+        match event {
+            Event::Start(tag) => {
+                if matches!(tag, Tag::HtmlBlock) && is_break(text.trim()) {
+                    kept.insert(range.start);
+                }
+                open.push(Vec::new());
+            }
+            Event::End(_) => {
+                open.pop();
+            }
+            Event::InlineHtml(_) if is_break(text) => {
+                kept.insert(range.start);
+            }
+            Event::InlineHtml(_) => {
+                let name = text.trim_start_matches('<').trim_end_matches('>');
+                let Some(siblings) = open.last_mut() else { continue };
+                if PAIRED.contains(&name) {
+                    siblings.push((name, range.start));
+                } else if let Some(at) = name
+                    .strip_prefix('/')
+                    .and_then(|name| siblings.iter().rposition(|(opened, _)| *opened == name))
+                {
+                    kept.insert(siblings[at].1);
+                    kept.insert(range.start);
+                    siblings.truncate(at);
+                }
+            }
+            _ => {}
+        }
+    }
+    kept
+}
+
+/// Markdown in which typed HTML reads as text, but for what `kept_html` keeps.
+fn with_literal_html(markdown: &str) -> std::borrow::Cow<'_, str> {
+    use pulldown_cmark::{Event, Options, Parser};
+    let mut out = String::new();
+    let mut copied = 0usize;
+    if markdown.contains('<') {
+        // The options ruma parses with.
+        let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
+        let events: Vec<_> = Parser::new_ext(markdown, options).into_offset_iter().collect();
+        let kept = kept_html(markdown, &events);
+        for (event, range) in events {
+            let block = matches!(event, Event::Html(_));
+            if !(block || matches!(event, Event::InlineHtml(_)))
+                || range.start < copied
+                || kept.contains(&range.start)
+            {
+                continue;
+            }
+            out.push_str(&markdown[copied..range.start]);
+            let mut indent = block;
+            for c in markdown[range.start..range.end].chars() {
+                indent &= matches!(c, ' ' | '\t');
+                match c {
+                    // Four plain spaces after a blank line would open a code block.
+                    ' ' if indent => out.push('\u{a0}'),
+                    '\t' if indent => out.push_str("\u{a0}\u{a0}\u{a0}\u{a0}"),
+                    _ => {
+                        if c.is_ascii_punctuation() {
+                            out.push('\\');
+                        }
+                        out.push(c);
+                    }
+                }
+            }
+            copied = range.end;
+        }
+    }
+    if copied == 0 {
+        return markdown.into();
+    }
+    out.push_str(&markdown[copied..]);
+    out.into()
+}
+
 fn set_mention_plain_body(msgtype: &mut MessageType, markdown: &str) {
     let plain = mention_plain_body(markdown);
-    if plain == markdown {
-        return;
-    }
     match msgtype {
         MessageType::Text(text) => text.body = plain,
         MessageType::Emote(emote) => emote.body = plain,
@@ -11514,8 +11601,8 @@ fn apply_emoticons(msgtype: &mut MessageType, spec: &SendBodySpec) {
 
 pub(crate) fn composed_content(body: &str, spec: &SendBodySpec) -> RoomMessageEventContent {
     let mut message = match (spec.format, spec.emote) {
-        (BodyFormat::Markdown, false) => RoomMessageEventContent::text_markdown(body),
-        (BodyFormat::Markdown, true) => RoomMessageEventContent::emote_markdown(body),
+        (BodyFormat::Markdown, false) => RoomMessageEventContent::text_markdown(with_literal_html(body)),
+        (BodyFormat::Markdown, true) => RoomMessageEventContent::emote_markdown(with_literal_html(body)),
         (BodyFormat::Plain, false) => RoomMessageEventContent::text_plain(body),
         (BodyFormat::Plain, true) => RoomMessageEventContent::emote_plain(body),
         (BodyFormat::Html, false) => {
@@ -11546,10 +11633,10 @@ pub(crate) fn composed_content_without_relation(
 ) -> RoomMessageEventContentWithoutRelation {
     let mut message = match (spec.format, spec.emote) {
         (BodyFormat::Markdown, false) => {
-            RoomMessageEventContentWithoutRelation::text_markdown(body)
+            RoomMessageEventContentWithoutRelation::text_markdown(with_literal_html(body))
         }
         (BodyFormat::Markdown, true) => {
-            RoomMessageEventContentWithoutRelation::emote_markdown(body)
+            RoomMessageEventContentWithoutRelation::emote_markdown(with_literal_html(body))
         }
         (BodyFormat::Plain, false) => {
             RoomMessageEventContentWithoutRelation::text_plain(body)
@@ -13931,10 +14018,10 @@ mod tests {
             MessageType::Text(text) => {
                 let formatted = text.formatted.expect("formatted body");
                 assert!(!formatted.body.contains("<script"), "script survived: {}", formatted.body);
-                assert!(!formatted.body.contains("onclick"), "handler survived: {}", formatted.body);
+                assert!(!formatted.body.contains("<b"), "typed tag survived: {}", formatted.body);
                 assert!(!formatted.body.contains("javascript:"), "scheme survived: {}", formatted.body);
                 assert!(formatted.body.contains("<strong>bold</strong>"), "{}", formatted.body);
-                assert!(formatted.body.contains("<b>raw</b>"), "{}", formatted.body);
+                assert!(formatted.body.contains("raw&lt;/b&gt;"), "{}", formatted.body);
                 assert_eq!(text.body, body);
             }
             other => panic!("unexpected msgtype: {other:?}"),
@@ -13950,6 +14037,54 @@ mod tests {
             }
             other => panic!("unexpected msgtype: {other:?}"),
         }
+    }
+
+    #[test]
+    fn html_typed_as_text_is_sent_as_text() {
+        use super::{composed_content, composed_content_without_relation, SendBodySpec};
+        use matrix_sdk::ruma::events::room::message::MessageType;
+        let spec = SendBodySpec::default();
+        let sent = |body: &str| {
+            let new = composed_content(body, &spec).msgtype;
+            let edit = composed_content_without_relation(body, &spec).msgtype;
+            let (MessageType::Text(new), MessageType::Text(edit)) = (new, edit) else {
+                panic!("unexpected msgtype");
+            };
+            assert_eq!(new.body, body);
+            assert_eq!(edit.body, body);
+            let html = new.formatted.map(|f| f.body);
+            assert_eq!(html, edit.formatted.map(|f| f.body));
+            html.unwrap_or_default()
+        };
+        assert_eq!(sent("<div>"), "&lt;div&gt;");
+        assert_eq!(sent("<b>x</b>"), "&lt;b&gt;x&lt;/b&gt;");
+        assert_eq!(sent("a <!-- b --> c"), "a &lt;!-- b --&gt; c");
+        assert_eq!(sent("**k** <i>*x*</i>"), "<strong>k</strong> &lt;i&gt;<em>x</em>&lt;/i&gt;");
+        assert_eq!(sent("`<b>` and **k**"), "<code>&lt;b&gt;</code> and <strong>k</strong>");
+        for kept in ["<u>x</u>", "H<sub>2</sub>O", "x<sup>2</sup>", "<del>x</del>", "<s>x</s>",
+                     "a<br>b", "<u>a <s>b</s></u>"] {
+            assert_eq!(sent(kept), kept);
+        }
+        assert_eq!(sent("a<br/>b"), "a<br>b");
+        assert_eq!(sent("<u>**x**</u>"), "<u><strong>x</strong></u>");
+        assert_eq!(sent("a\n\n<br>\n\nb"), "<p>a</p>\n<br>\n<p>b</p>\n");
+        assert_eq!(sent("a <u> b"), "a &lt;u&gt; b");
+        assert_eq!(sent("a </u> b"), "a &lt;/u&gt; b");
+        assert_eq!(sent("<u>a<u>b</u>"), "&lt;u&gt;a<u>b</u>");
+        assert_eq!(sent("<u><s>a</u></s>"), "<u>&lt;s&gt;a</u>&lt;/s&gt;");
+        assert_eq!(sent("<u>**a</u>**"), "&lt;u&gt;<strong>a&lt;/u&gt;</strong>");
+        assert_eq!(sent("`<u>x</u>`"), "<code>&lt;u&gt;x&lt;/u&gt;</code>");
+        let styled = sent("<u class=\"a\">x</u>");
+        assert!(styled.starts_with("&lt;u class=") && styled.ends_with("x&lt;/u&gt;"), "{styled}");
+        assert_eq!(sent("a --- b"), "");
+        assert_eq!(sent("1 < 2"), "");
+        assert!(sent("<https://example.org>").contains("href=\"https://example.org\""));
+        let block = sent("<script>\nf();\n\n    g(\"*a*\");\n</script>");
+        for piece in ["&lt;script&gt;", "f();", "g(", "*a*", "&lt;/script&gt;"] {
+            assert!(block.contains(piece), "{piece} missing: {block}");
+        }
+        assert!(!block.contains("<code"), "{block}");
+        assert!(!block.contains('\\'), "{block}");
     }
 
     #[test]

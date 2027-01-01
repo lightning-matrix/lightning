@@ -136,7 +136,7 @@ All bundled fonts are open-licensed; the licence text ships next to each one in
 
 | Asset | Licence | File |
 |---|---|---|
-| Manrope | SIL Open Font License 1.1 | `data/fonts/OFL-Manrope.txt` |
+| Manrope (changed: the ligature that drew two hyphens as one dash is removed) | SIL Open Font License 1.1 | `data/fonts/OFL-Manrope.txt` |
 | JetBrains Mono | SIL Open Font License 1.1 | `data/fonts/OFL-JetBrainsMono.txt` |
 | Space Grotesk | SIL Open Font License 1.1 | `data/fonts/OFL-SpaceGrotesk.txt` |
 | Inter | SIL Open Font License 1.1 | `data/fonts/OFL-Inter.txt` |

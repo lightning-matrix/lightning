@@ -108,6 +108,37 @@ private Q_SLOTS:
         QVERIFY(catalog.rowCount() <= 512);
     }
 
+    void theBestMatchLeadsTheSearch_data()
+    {
+        QTest::addColumn<QString>("query");
+        QTest::addColumn<QString>("first");
+        QTest::newRow("exact") << QStringLiteral("eyes") << QStringLiteral("👀");
+        QTest::newRow("unfinished") << QStringLiteral("eyeg") << QStringLiteral("👓");
+        QTest::newRow("shortcode") << QStringLiteral("smile") << QStringLiteral("😄");
+        QTest::newRow("several words") << QStringLiteral("red  heart") << QStringLiteral("❤️");
+    }
+
+    void theBestMatchLeadsTheSearch()
+    {
+        QFETCH(QString, query);
+        QFETCH(QString, first);
+        SettingsManager settings;
+        EmojiCatalog catalog(&settings);
+        catalog.setSearchText(query);
+        QCOMPARE(visibleEmoji(catalog).value(0), first);
+    }
+
+    void equalMatchesKeepThePickersOrder()
+    {
+        SettingsManager settings;
+        EmojiCatalog catalog(&settings);
+        catalog.setSearchText(QStringLiteral("eyes"));
+        const QStringList shown = visibleEmoji(catalog);
+        QVERIFY(shown.indexOf(QStringLiteral("😃")) > 0);
+        QVERIFY(shown.indexOf(QStringLiteral("😃"))
+                < shown.indexOf(QStringLiteral("😄")));
+    }
+
     void noResult()
     {
         SettingsManager settings;

@@ -272,6 +272,7 @@ private Q_SLOTS:
     void hiddenEventsAreAskedForOnlyWhenShown();
     void realCountExcludesVirtualRows();
     void aGalleryRowListsEveryItemForTheDelegateAndTheViewer();
+    void aViewerEntryTakesItsNameFromTheBodyWhenThereIsNoOther();
     void sharedPlaybackResolvesAudioVideoAndPlayableFiles();
     void sharedPlaybackResolvesARecognisedUndatedFile();
     void sharedPlaybackGeneralisesPlayableKeyLookup();
@@ -492,6 +493,29 @@ void TimelineModelDiffTest::aGalleryRowListsEveryItemForTheDelegateAndTheViewer(
                  .toInt(), 2);
     QVERIFY(m_model->data(m_model->index(replyRow), TimelineModel::GalleryItemsRole)
                 .toList().isEmpty());
+}
+
+void TimelineModelDiffTest::aViewerEntryTakesItsNameFromTheBodyWhenThereIsNoOther()
+{
+    TimelineEvent named = makeMedia(QStringLiteral("$named"), TimelineEvent::Image,
+                                    QStringLiteral("image/png"));
+    named.mediaFilename.clear();
+    named.body = QStringLiteral("holiday.png");
+    TimelineEvent captioned = makeMedia(QStringLiteral("$captioned"), TimelineEvent::Image,
+                                        QStringLiteral("image/png"));
+    captioned.mediaFilename.clear();
+    captioned.body = QStringLiteral("Look at this");
+    m_client->mirror = { named, captioned };
+    Q_EMIT m_client->timelineReset(kRoom);
+
+    const QVariantList images = m_model->imageEntries();
+    QCOMPARE(images.size(), 2);
+    for (const QVariant &value : images) {
+        const QVariantMap entry = value.toMap();
+        QCOMPARE(entry.value(QStringLiteral("filename")).toString(),
+                 entry.value(QStringLiteral("mediaKey")).toString() == QLatin1String("$named")
+                     ? QStringLiteral("holiday.png") : QString());
+    }
 }
 
 void TimelineModelDiffTest::sharedPlaybackResolvesAudioVideoAndPlayableFiles()

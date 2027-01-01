@@ -5,7 +5,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFontDatabase>
+#include <QGlyphRun>
 #include <QTemporaryDir>
+#include <QTextLayout>
 #include <QtTest>
 
 namespace {
@@ -458,6 +460,26 @@ private Q_SLOTS:
         QCOMPARE(fonts.lastImportError(), QStringLiteral("not_a_local_file"));
         QVERIFY(!fonts.importFontFile(QUrl()));
         QCOMPARE(fonts.lastImportError(), QStringLiteral("not_a_local_file"));
+    }
+
+    void everyTypedHyphenIsDrawn()
+    {
+        const int id = QFontDatabase::addApplicationFont(QString::fromUtf8(kRealFont));
+        if (id < 0)
+            QSKIP("bundled font source not present");
+        QFont font(QStringLiteral("Manrope"), 14);
+        font.setStyleStrategy(QFont::NoFontMerging);
+        QTextLayout layout(QStringLiteral("a---b"), font);
+        layout.beginLayout();
+        layout.createLine();
+        layout.endLayout();
+        QList<quint32> glyphs;
+        for (const QGlyphRun &run : layout.glyphRuns())
+            glyphs += run.glyphIndexes();
+        QFontDatabase::removeApplicationFont(id);
+        QCOMPARE(glyphs.size(), 5);
+        QCOMPARE(glyphs.at(1), glyphs.at(2));
+        QCOMPARE(glyphs.at(2), glyphs.at(3));
     }
 
     void aStoredNameThatIsNotOneOfOursIsIgnored()

@@ -11,6 +11,7 @@
 #include <QTextBoundaryFinder>
 
 #include <algorithm>
+#include <array>
 
 Q_LOGGING_CATEGORY(lcEmoji, "matrix.emoji")
 
@@ -218,6 +219,8 @@ void EmojiCatalog::rebuild()
     } else if (query.isEmpty()) {
         m_visible = m_categoryBuckets.value(m_category);
     } else {
+        const QString needle = words.join(QLatin1Char(' '));
+        std::array<QList<int>, kUnranked + 1> ranked;
         for (int i = 0; i < m_entries.size(); ++i) {
             const Entry &entry = m_entries[i];
             if (entry.emoji != entry.baseEmoji)
@@ -227,10 +230,12 @@ void EmojiCatalog::rebuild()
                 if (!entry.searchKey.contains(word)) { matches = false; break; }
             }
             if (!matches) continue;
-            m_visible.append(i);
-            if (m_visible.size() >= kMaximumSearchResults)
-                break;
+            ranked[matchRank(entry, needle)].append(i);
         }
+        for (const QList<int> &tier : ranked)
+            m_visible += tier;
+        if (m_visible.size() > kMaximumSearchResults)
+            m_visible.resize(kMaximumSearchResults);
     }
     endResetModel();
     Q_EMIT countChanged();
@@ -489,6 +494,31 @@ QVariantMap EmojiCatalog::completionRow(int index) const
     };
 }
 
+int EmojiCatalog::matchRank(const Entry &entry, const QString &needle)
+{
+    const auto starts = [&needle](const QString &text) {
+        return text.startsWith(needle);
+    };
+    const QStringList &aliases = entry.foldedAliases;
+    if (entry.foldedName == needle || aliases.contains(needle))
+        return 0;
+    int rank = kUnranked;
+    if (starts(entry.foldedName)
+        || std::any_of(aliases.cbegin(), aliases.cend(), starts))
+        rank = 1;
+    else if (std::any_of(entry.foldedWords.cbegin(), entry.foldedWords.cend(), starts))
+        rank = 2;
+    else if (std::any_of(aliases.cbegin(), aliases.cend(), [&needle](const QString &alias) {
+                 return alias.contains(needle);
+             }))
+        rank = 3;
+    else
+        return rank;
+    QString slug = entry.foldedName;
+    slug.replace(QLatin1Char(' '), QLatin1Char('_'));
+    return slug == needle ? 0 : rank;
+}
+
 QVariantList EmojiCatalog::completionsForPrefix(const QString &prefix,
                                                 int limit) const
 {
@@ -499,47 +529,21 @@ QVariantList EmojiCatalog::completionsForPrefix(const QString &prefix,
     const int bound = limit > 0 ? limit : 12;
     const QStringList recents = m_settings ? m_settings->recentEmoji() : QStringList();
 
-    struct Candidate { int index; int tier; int recentRank; bool exact; };
+    struct Candidate { int index; int rank; int recentRank; };
     QList<Candidate> candidates;
     for (int i = 0; i < m_entries.size(); ++i) {
         const Entry &entry = m_entries.at(i);
         if (entry.emoji != entry.baseEmoji)
             continue;
-        const QString &name = entry.foldedName;
-        const QStringList &aliases = entry.foldedAliases;
-        int tier = -1;
-        if (name.startsWith(needle)) {
-            tier = 0;
-        } else {
-            for (const QString &alias : aliases) {
-                if (alias.startsWith(needle)) { tier = 0; break; }
-            }
-        }
-        if (tier < 0) {
-            for (const QString &word : entry.foldedWords) {
-                if (word.startsWith(needle)) { tier = 1; break; }
-            }
-        }
-        if (tier < 0) {
-            for (const QString &alias : aliases) {
-                if (alias.contains(needle)) { tier = 2; break; }
-            }
-        }
-        if (tier < 0)
+        const int rank = matchRank(entry, needle);
+        if (rank == kUnranked)
             continue;
-        QString slug = name;
-        slug.replace(QLatin1Char(' '), QLatin1Char('_'));
-        const bool exact = name == needle || slug == needle
-            || aliases.contains(needle);
-        candidates.append({ i, tier, static_cast<int>(recents.indexOf(entry.emoji)),
-                            exact });
+        candidates.append({ i, rank, static_cast<int>(recents.indexOf(entry.emoji)) });
     }
     std::stable_sort(candidates.begin(), candidates.end(),
         [](const Candidate &a, const Candidate &b) {
-            if (a.exact != b.exact)
-                return a.exact;
-            if (a.tier != b.tier)
-                return a.tier < b.tier;
+            if (a.rank != b.rank)
+                return a.rank < b.rank;
             const bool aRecent = a.recentRank >= 0;
             const bool bRecent = b.recentRank >= 0;
             if (aRecent != bRecent)

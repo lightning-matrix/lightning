@@ -5549,11 +5549,8 @@ pub unsafe extern "C" fn mx_rust_send_text(
                 return;
             };
 
-            let mut content = RoomMessageEventContent::text_markdown(body)
+            let content = timeline::composed_content(&body, &timeline::SendBodySpec::default())
                 .add_mentions(matrix_sdk::ruma::events::Mentions::new());
-            // Same strict outgoing sanitizer as the composer's lanes: raw HTML
-            // and a `javascript:` link would otherwise reach other clients.
-            timeline::sanitize_outgoing_formatted(&mut content.msgtype);
             match sendrecovery::send_queued(&room, content.into(), std::time::Duration::from_secs(600)).await {
                 sendrecovery::QueuedSend::Sent(event_id) => enqueue(
                     &events,
