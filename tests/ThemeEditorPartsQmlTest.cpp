@@ -239,6 +239,41 @@ private Q_SLOTS:
                 > t->property("duration").toInt());
     }
 
+    void aToastNeverStaysForGoodAndCanBeDismissed()
+    {
+        Host h; QString err;
+        QVERIFY2(h.load(R"QML(
+            ThemeToast { id: t; width: 400; maxDuration: 300 }
+        )QML", &err), qPrintable(err));
+        QObject *t = h.root->findChild<QObject *>("themeToast");
+        const auto show = [t] {
+            QMetaObject::invokeMethod(t, "show",
+                                      Q_ARG(QVariant, QStringLiteral("Moved")),
+                                      Q_ARG(QVariant, QStringLiteral("Undo")));
+        };
+        show();
+        h.item("themeToastAction")->forceActiveFocus();
+        QVERIFY(!t->property("dismissTimerRunning").toBool());
+        QTRY_VERIFY(!t->property("shown").toBool());
+
+        show();
+        h.item("themeToastAction")->forceActiveFocus();
+        QTest::keyClick(&h.window, Qt::Key_Return);
+        QVERIFY(!t->property("shown").toBool());
+        t->setProperty("maxDuration", 30000);
+        show();
+        QVERIFY2(t->property("dismissTimerRunning").toBool(),
+                 "focus left on the hidden action holds the next notice open");
+
+        QQuickItem *close = h.item("themeToastClose");
+        QVERIFY(close);
+        QTRY_VERIFY(close->width() > 0 && close->x() > 0);
+        QTest::mouseClick(&h.window, Qt::LeftButton, Qt::NoModifier,
+                          close->mapToScene(QPointF(close->width() / 2,
+                                                    close->height() / 2)).toPoint());
+        QVERIFY(!t->property("shown").toBool());
+    }
+
     void simplePanelFollowsFocusAndScrollsOnKeys()
     {
         Host h; QString err;

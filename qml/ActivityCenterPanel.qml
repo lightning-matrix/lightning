@@ -791,6 +791,7 @@ AppDialog {
             ListView {
                 id: listView
                 objectName: "activityList"
+                SmoothWheelArea {}
                 Keys.forwardTo: [dialogKeySink]
                 anchors.fill: parent
                 clip: true
@@ -990,6 +991,7 @@ AppDialog {
             ListView {
                 id: threadList
                 objectName: "threadActivityList"
+                SmoothWheelArea {}
                 visible: root.showingThreads
                 anchors.fill: parent
                 clip: true

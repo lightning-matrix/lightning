@@ -181,6 +181,7 @@ AppDialog {
             ListView {
                 id: targetList
                 objectName: "forwardTargetRoomList"
+                SmoothWheelArea { byRow: true }
                 anchors.fill: parent
                 clip: true
                 keyNavigationEnabled: false

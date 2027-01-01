@@ -106,6 +106,7 @@ Item {
     ListView {
         id: channelList
         objectName: "channelList"
+        SmoothWheelArea { byRow: true }
         anchors.fill: parent
         anchors.topMargin: attentionLocator.topBand
         anchors.bottomMargin: attentionLocator.bottomBand

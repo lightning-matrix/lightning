@@ -8,6 +8,7 @@ import MatrixClient
 ListView {
     id: list
     objectName: "outboxList"
+    SmoothWheelArea {}
 
     property var outbox: (typeof app !== "undefined" && app && app.outbox)
                          ? app.outbox : null

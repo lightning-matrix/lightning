@@ -188,6 +188,7 @@ AppDialog {
         ListView {
             id: resultsList
             objectName: "globalSearchResultsList"
+            SmoothWheelArea {}
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true

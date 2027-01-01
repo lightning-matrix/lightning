@@ -10,7 +10,7 @@ void RoomHistory::visit(const QString &roomId)
         trim();
         return;
     }
-    visitPlace({ Place::Room, roomId, {}, {} });
+    visitPlace({ Place::Room, roomId, {}, {}, {} });
 }
 
 void RoomHistory::resume(const QString &roomId)
@@ -26,13 +26,13 @@ void RoomHistory::resume(const QString &roomId)
 void RoomHistory::visitThread(const QString &roomId, const QString &rootEventId)
 {
     if (!roomId.isEmpty() && !rootEventId.isEmpty())
-        visitPlace({ Place::Thread, roomId, rootEventId, {} });
+        visitPlace({ Place::Thread, roomId, rootEventId, {}, {} });
 }
 
 void RoomHistory::visitSearchResult(const QString &roomId, const QString &eventId)
 {
     if (!roomId.isEmpty() && !eventId.isEmpty())
-        visitPlace({ Place::SearchResult, roomId, {}, eventId });
+        visitPlace({ Place::SearchResult, roomId, {}, eventId, {} });
 }
 
 void RoomHistory::visitPlace(const Place &place)
@@ -42,6 +42,7 @@ void RoomHistory::visitPlace(const Place &place)
         m_detached = false;
         return;
     }
+    m_homeAhead = false;
     while (m_entries.size() > m_cursor + 1)
         m_entries.removeLast();
     m_entries.append(place);
@@ -90,12 +91,17 @@ QString RoomHistory::back(const Openable &openable)
     return backPlace(openable).roomId;
 }
 
-RoomHistory::Place RoomHistory::backPlace(const Openable &openable)
+RoomHistory::Place RoomHistory::backPlace(const Openable &openable,
+                                          const QString &homeSpaceId)
 {
     prune(openable);
     const int target = backTarget();
     if (target < 0 || target >= m_entries.size())
         return {};
+    if (m_detached) {
+        m_homeAhead = true;
+        m_homeSpaceId = homeSpaceId;
+    }
     m_cursor = target;
     m_detached = false;
     return m_entries.at(target);
@@ -110,6 +116,11 @@ RoomHistory::Place RoomHistory::forwardPlace(const Openable &openable)
 {
     prune(openable);
     const int target = forwardTarget();
+    if (m_homeAhead && !m_detached && target == m_entries.size()) {
+        m_homeAhead = false;
+        m_detached = true;
+        return { Place::Home, {}, {}, {}, m_homeSpaceId };
+    }
     if (target < 0 || target >= m_entries.size())
         return {};
     m_cursor = target;
@@ -138,7 +149,8 @@ bool RoomHistory::canGoForward(const Openable &openable) const
     RoomHistory copy(*this);
     copy.prune(openable);
     const int target = copy.forwardTarget();
-    return target >= 0 && target < copy.m_entries.size();
+    return (target >= 0 && target < copy.m_entries.size())
+        || (copy.m_homeAhead && !copy.m_detached);
 }
 
 void RoomHistory::clear()
@@ -146,6 +158,7 @@ void RoomHistory::clear()
     m_entries.clear();
     m_cursor = -1;
     m_detached = false;
+    m_homeAhead = false;
 }
 
 }

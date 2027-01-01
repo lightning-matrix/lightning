@@ -392,6 +392,7 @@ AppDialog {
             ListView {
                 id: directoryList
                 objectName: "directoryResultsList"
+                SmoothWheelArea {}
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 clip: true

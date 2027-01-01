@@ -77,6 +77,7 @@ AppDialog {
         ListView {
             id: backlinksList
             objectName: "messageBacklinksList"
+            SmoothWheelArea {}
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.preferredHeight: Math.min(Math.max(48, contentHeight), 420)

@@ -300,6 +300,7 @@ AppDialog {
         ListView {
             id: savedList
             objectName: "savedMessagesList"
+            SmoothWheelArea {}
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true

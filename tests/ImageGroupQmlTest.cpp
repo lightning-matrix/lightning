@@ -1,6 +1,7 @@
 #include <QtTest/QtTest>
 
 #include <QBuffer>
+#include <QColor>
 #include <QFile>
 #include <QImage>
 #include <QJSEngine>
@@ -205,6 +206,7 @@ import QtQuick
 Item {
     property int openCalls: 0
     property string lastOpened: ""
+    property string navigationHighlightEventId: ""
     property string transientInteractionOwner: ""
     property string hoveredActionsKey: ""
     property string pinnedActionsKey: ""
@@ -744,6 +746,42 @@ private Q_SLOTS:
         QTRY_COMPARE(tilesOf(d.root, gallery).size(), 4);
         QCOMPARE(toggleText(toggleOf(d.root, gallery)), QStringLiteral("+3"));
         QTRY_COMPARE(d.root->height(), collapsed);
+        QCOMPARE(d.warnings, QStringList{});
+    }
+
+    void landingOnAPictureTintsThePicture()
+    {
+        AppController controller(AppController::MockBackend);
+        const auto tintIn = [](Delegate &d) {
+            QList<QQuickItem *> found;
+            collect(d.root, QStringLiteral("landedMediaTint"), found);
+            return found.value(0);
+        };
+        const auto sceneRect = [](QQuickItem *item) {
+            return item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+        };
+        {
+            Delegate d;
+            QVERIFY(createDelegate(controller, baseFixture(controller), d));
+            auto *image = d.root->findChild<QQuickItem *>(QStringLiteral("imageMedia"));
+            QVERIFY(image);
+            QVERIFY(!tintIn(d));
+            d.view->setProperty("navigationHighlightEventId", QStringLiteral("$p0"));
+            QTRY_VERIFY(tintIn(d));
+            QTRY_COMPARE(sceneRect(tintIn(d)), sceneRect(image));
+            QVERIFY(tintIn(d)->property("color").value<QColor>().alphaF() > 0.2);
+            d.view->setProperty("navigationHighlightEventId", QString());
+            QTRY_VERIFY(!tintIn(d));
+            QCOMPARE(d.warnings, QStringList{});
+        }
+        Delegate d;
+        QVERIFY(createDelegate(controller, groupFixture(controller, pictures(7), false), d));
+        QTRY_COMPARE(tilesOf(d.root).size(), 4);
+        d.view->setProperty("navigationHighlightEventId", QStringLiteral("$p2"));
+        QTRY_VERIFY(tintIn(d));
+        QTRY_COMPARE(sceneRect(tintIn(d)), sceneRect(tilesOf(d.root).at(2)));
+        d.view->setProperty("navigationHighlightEventId", QStringLiteral("$p6"));
+        QTRY_COMPARE(sceneRect(tintIn(d)), sceneRect(tilesOf(d.root).at(3)));
         QCOMPARE(d.warnings, QStringList{});
     }
 
