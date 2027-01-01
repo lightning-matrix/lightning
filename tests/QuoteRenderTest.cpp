@@ -8,9 +8,11 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTextDocumentFragment>
+#include <QTextFragment>
 #include <QtTest/QtTest>
 
 // Quick's text paints a table cell's background only behind its own lines and
@@ -20,6 +22,21 @@ class QuoteRenderTest : public QObject
 {
     Q_OBJECT
 private Q_SLOTS:
+    void inlineCodeIsDrawnInTheChosenFont()
+    {
+        MessageHtml::MentionStyle style;
+        style.codeBackground = QStringLiteral("#203040");
+        style.codeFont = QStringLiteral("JetBrains Mono");
+        QTextDocument drawn;
+        drawn.setHtml(MessageHtml::sanitize(QStringLiteral("a <code>b 12</code>"),
+                                            nullptr, QString(), style));
+        const QTextCharFormat code =
+            (++drawn.begin().begin()).fragment().charFormat();
+        QCOMPARE(code.fontFamilies().toStringList(),
+                 QStringList{QStringLiteral("JetBrains Mono")});
+        QCOMPARE(code.background().color(), QColor(QStringLiteral("#203040")));
+    }
+
     void theQuoteBarIsPaintedByARealTextEdit()
     {
         const MessageHtml::MentionStyle style{QString(), QString(), QString(),

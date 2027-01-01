@@ -5078,6 +5078,13 @@ void TimelineModelDiffTest::editHistorySanitizerKeepsSpoilersCovered()
     QVERIFY2(out.contains(QStringLiteral(
                  "background-color:#22262e;color:#22262e")),
              qPrintable(out));
+
+    const QString code = QStringLiteral("<code>x</code>");
+    m_model->setCodeFont(QStringLiteral("Fira Code"));
+    QVERIFY(m_model->sanitizeHtml(code).contains(
+        QStringLiteral("background-color:#22262e;font-family:'Fira Code'\"")));
+    m_model->setCodeFont(QStringLiteral("x';color:red"));
+    QVERIFY(!m_model->sanitizeHtml(code).contains(QStringLiteral("font-family")));
 }
 
 

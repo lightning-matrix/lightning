@@ -17,6 +17,9 @@ struct MentionStyle {
     QString quoteInk;
     // Fill of a hidden spoiler; codeBackground when empty.
     QString spoilerCover;
+    // Family of inline code. Qt's own "monospace" is no real font on Windows,
+    // and looking for each glyph elsewhere makes long texts very slow.
+    QString codeFont;
 };
 
 QString sanitize(
