@@ -548,6 +548,15 @@ bool looksLikeAttachmentFileName(TimelineEvent::Type type, const QString &body)
     return type == TimelineEvent::File && looksLikeFileName(body);
 }
 
+QString attachmentFileName(const TimelineEvent &e)
+{
+    const QString name = e.mediaFilename.trimmed();
+    if (!name.isEmpty() || !e.formattedBody.isEmpty())
+        return name;
+    const QString body = e.body.trimmed();
+    return looksLikeAttachmentFileName(e.type, body) ? body : QString();
+}
+
 QString stripPlainReplyFallback(const QString &body)
 {
     if (!(body.startsWith(QLatin1String("> <@"))
@@ -3099,7 +3108,7 @@ void TimelineModel::appendMediaEntryMaps(const TimelineEvent &e, int raw,
     entry.insert(QStringLiteral("row"), raw);
     entry.insert(QStringLiteral("roomId"), e.roomId);
     entry.insert(QStringLiteral("mediaKey"), e.mediaKey);
-    entry.insert(QStringLiteral("filename"), e.mediaFilename);
+    entry.insert(QStringLiteral("filename"), attachmentFileName(e));
     entry.insert(QStringLiteral("kind"),
                  image ? QStringLiteral("image")
                      : e.type == TimelineEvent::Video ? QStringLiteral("video")

@@ -1502,6 +1502,62 @@ QtObject {
         QVERIFY(pane->property("openedKey").toString().isEmpty());
     }
 
+    void saveAsKeepsANameThatIsOnlyInTheBody()
+    {
+        AppController controller(AppController::MockBackend);
+        auto *mock = controller.findChild<MockMatrixClient *>();
+        QVERIFY(mock != nullptr);
+        mock->setSupportsMediaBridgeForTest(true);
+        for (const auto &[role, name] :
+             { std::pair{ QStringLiteral("isFile"), QStringLiteral("budget.ods") },
+               std::pair{ QStringLiteral("isImage"), QStringLiteral("holiday.png") } }) {
+            QVariantMap fixture = baseFixture(controller);
+            fixture.insert(role, true);
+            fixture.insert(QStringLiteral("body"), name);
+            fixture.insert(QStringLiteral("mediaSourceAvailable"), true);
+            fixture.insert(QStringLiteral("mediaKey"), QStringLiteral("$fixture"));
+            Delegate d;
+            QVERIFY(createDelegate(controller, fixture, d));
+            QMetaObject::invokeMethod(d.root, "openContextMenu",
+                                      Q_ARG(QVariant, 10), Q_ARG(QVariant, 10),
+                                      Q_ARG(QVariant, false));
+            auto *menu = d.root->findChild<QObject *>(
+                QStringLiteral("messageContextMenu"));
+            QVERIFY(menu);
+            QTRY_VERIFY(menu->property("opened").toBool());
+            auto *item = menu->findChild<QObject *>(QStringLiteral("saveMediaMenuItem"));
+            QVERIFY(item);
+
+            QQmlComponent component(d.engine.get());
+            component.setData(R"QML(
+import QtQuick
+QtObject {
+    property bool roomEncrypted: false
+    property bool isDirectRoom: false
+    property real contentY: 0
+    property real height: 10000
+    property bool speculativeMediaAllowed: true
+    property bool stickToBottom: false
+    property bool threadContext: false
+    property string transientInteractionOwner: ""
+    property string hoveredActionsKey: ""
+    property string pinnedActionsKey: ""
+    property string savedName: ""
+    function stateGroupExpanded(groupId) { return false }
+    function toggleStateGroup(groupId) {}
+    function saveMedia(mediaKey, filename) { savedName = filename }
+}
+)QML",
+                              QUrl());
+            QObject *pane = component.create();
+            QVERIFY2(pane, qPrintable(component.errorString()));
+            pane->setParent(d.root);
+            d.root->setProperty("timelineView", QVariant::fromValue(pane));
+            QVERIFY(QMetaObject::invokeMethod(item, "triggered"));
+            QCOMPARE(pane->property("savedName").toString(), name);
+        }
+    }
+
     void fileWithBodyEqualToFilenameSuppressesDuplicate()
     {
         AppController controller(AppController::MockBackend);

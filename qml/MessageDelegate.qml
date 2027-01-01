@@ -6680,7 +6680,7 @@ Item {
                             && root.timelineView.saveMedia)
                             root.timelineView.saveMedia(
                                 model.mediaKey || "",
-                                model.mediaFilename || "",
+                                root.attachedFileName || root.imageFileName,
                                 model.mediaMimetype || "", true,
                                 root.mediaMsgtype)
                     }
@@ -9134,7 +9134,7 @@ Item {
                     if (root.timelineView && root.timelineView.saveMedia
                         && model.mediaSourceAvailable === true)
                         root.timelineView.saveMedia(model.mediaKey || "",
-                                                    model.mediaFilename || "",
+                                                    root.imageFileName,
                                                     model.mediaMimetype
                                                     || "image/svg+xml", true,
                                                     "m.image")
