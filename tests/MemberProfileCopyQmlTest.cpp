@@ -434,6 +434,9 @@ private slots:
         QVERIFY(notice->isVisible());
         QCOMPARE(notice->property("text").toString(),
                  QStringLiteral("Matrix ID copied"));
+        // A card that grows does so with the next frames.
+        QTest::qWait(300);
+        QVERIFY(notice->isVisible());
         QPointF after;
         QVERIFY(testsupport::settledScenePoint(m_window, id, &after));
         QCOMPARE(after, p);
