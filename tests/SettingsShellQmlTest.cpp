@@ -1762,7 +1762,7 @@ private slots:
                  QStringLiteral("none"));
     }
 
-    void openSettingsFromThreadClearsTheThread()
+    void aThreadOpenBeforeSettingsIsOpenAgainAfterwards()
     {
         const QString rootId = fixtureThreadRootId();
         QVERIFY(!rootId.isEmpty());
@@ -1781,6 +1781,17 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(m_controller->thread()->state(),
                                   ThreadController::Closed, kSignalTimeoutMs);
 
+        m_controller->showMain();
+        QCoreApplication::processEvents();
+        QTRY_COMPARE_WITH_TIMEOUT(
+            timeline->property("rightPanelState").toString(),
+            QStringLiteral("thread"), kSignalTimeoutMs);
+        QCOMPARE(m_controller->thread()->rootEventId(), rootId);
+
+        m_controller->thread()->close();
+        QCoreApplication::processEvents();
+        m_controller->showSettings();
+        QCoreApplication::processEvents();
         m_controller->showMain();
         QCoreApplication::processEvents();
         QCOMPARE(timeline->property("rightPanelState").toString(),
