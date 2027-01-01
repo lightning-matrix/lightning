@@ -11168,8 +11168,12 @@ fn mark_html_lines(text: &str, mark: char) -> Option<String> {
         let source = &text[range.start..range.end];
         match event {
             Event::Start(Tag::HtmlBlock) => markable = !literal(source),
-            Event::Html(_) if markable && source.trim_start().starts_with('<') => {
-                let at = range.end - source.trim_start().len();
+            Event::Html(_) if markable => {
+                let trimmed = source.trim_start();
+                if !trimmed.starts_with('<') {
+                    continue;
+                }
+                let at = range.end - trimmed.len();
                 out.push_str(&text[copied..at]);
                 out.push(mark);
                 copied = at;
@@ -11186,41 +11190,47 @@ fn mark_html_lines(text: &str, mark: char) -> Option<String> {
 
 /// Where the typed tags start that keep their meaning. Element's list: no
 /// attributes, and a pair only when both halves are there and nest.
-fn kept_html(
-    markdown: &str,
-    events: &[MarkdownEvent<'_>],
-) -> std::collections::HashSet<usize> {
+fn kept_html(markdown: &str, events: &[MarkdownEvent<'_>]) -> Vec<bool> {
     use pulldown_cmark::{Event, Tag};
     const PAIRED: [&str; 5] = ["sub", "sup", "del", "s", "u"];
-    let mut kept = std::collections::HashSet::new();
-    let mut open: Vec<Vec<(&str, usize)>> = vec![Vec::new()];
+    #[derive(Default)]
+    struct OpenTags {
+        stack: Vec<(usize, usize, Option<usize>)>,
+        last: [Option<usize>; PAIRED.len()],
+    }
+
+    let mut kept = vec![false; markdown.len() + 1];
+    let mut open = vec![OpenTags::default()];
     for (event, range) in events {
         let text = &markdown[range.start..range.end];
         match event {
             Event::Start(tag) => {
                 if matches!(tag, Tag::HtmlBlock) && is_break(text.trim()) {
-                    kept.insert(range.start);
+                    kept[range.start] = true;
                 }
-                open.push(Vec::new());
+                open.push(OpenTags::default());
             }
             Event::End(_) => {
                 open.pop();
             }
             Event::InlineHtml(_) if is_break(text) => {
-                kept.insert(range.start);
+                kept[range.start] = true;
             }
             Event::InlineHtml(_) => {
                 let name = text.trim_start_matches('<').trim_end_matches('>');
                 let Some(siblings) = open.last_mut() else { continue };
-                if PAIRED.contains(&name) {
-                    siblings.push((name, range.start));
-                } else if let Some(at) = name
-                    .strip_prefix('/')
-                    .and_then(|name| siblings.iter().rposition(|(opened, _)| *opened == name))
-                {
-                    kept.insert(siblings[at].1);
-                    kept.insert(range.start);
-                    siblings.truncate(at);
+                let (closing, name) = name.strip_prefix('/')
+                    .map_or((false, name), |name| (true, name));
+                let Some(kind) = PAIRED.iter().position(|&tag| tag == name) else { continue };
+                if !closing {
+                    let previous = siblings.last[kind].replace(siblings.stack.len());
+                    siblings.stack.push((kind, range.start, previous));
+                } else if let Some(at) = siblings.last[kind] {
+                    kept[siblings.stack[at].1] = true;
+                    kept[range.start] = true;
+                    for (kind, _, previous) in siblings.stack.drain(at..).rev() {
+                        siblings.last[kind] = previous;
+                    }
                 }
             }
             _ => {}
@@ -11235,9 +11245,15 @@ fn with_literal_html(markdown: &str) -> std::borrow::Cow<'_, str> {
     if !markdown.contains('<') {
         return markdown.into();
     }
-    let mark = ('\u{e000}'..='\u{f8ff}')
-        .find(|c| !markdown.contains(*c))
-        .unwrap_or('\u{e000}');
+    const MARKS: std::ops::RangeInclusive<char> = '\u{e000}'..='\u{f8ff}';
+    let mut used = [false; 0x1900];
+    for c in markdown.chars().filter(|c| MARKS.contains(c)) {
+        used[c as usize - *MARKS.start() as usize] = true;
+    }
+    let mark = MARKS
+        .zip(used)
+        .find_map(|(c, used)| (!used).then_some(c))
+        .unwrap_or(*MARKS.start());
     let mut text = markdown.to_owned();
     // Once more for each container a marked line turns out to open.
     for _ in 0..8 {
@@ -11274,9 +11290,11 @@ fn with_literal_html(markdown: &str) -> std::borrow::Cow<'_, str> {
         if range.start < copied {
             continue;
         }
-        if kept.contains(&range.start) {
-            let rest = text[range.end..].lines().next().unwrap_or_default();
-            if marked && rest.trim().is_empty() {
+        if kept[range.start] {
+            if marked && text[range.end..].chars()
+                .take_while(|&c| c != '\n')
+                .all(char::is_whitespace)
+            {
                 // Alone on its line it would open the block again.
                 out.push_str(&text[copied..range.end]);
                 out.push_str("&#32;");
@@ -14125,6 +14143,25 @@ mod tests {
             }
             other => panic!("unexpected msgtype: {other:?}"),
         }
+    }
+
+    #[test]
+    fn large_markdown_html_rewrite_keeps_only_allowed_tags() {
+        let breaks = "<br>".repeat(100_000);
+        let opens = "<u>".repeat(60_000);
+        let unmatched_closes = "</s>".repeat(60_000);
+        let pairs = "<u>kept</u>".repeat(10_000);
+        let blocks = "> > <div>\n> > **bold**\n\n".repeat(4_000);
+        let markdown = format!("line {breaks} {opens}{unmatched_closes} {pairs}\n\n{blocks}");
+        let started = std::time::Instant::now();
+        let rewritten = super::with_literal_html(&markdown);
+        let expected_blocks = "> > \\<div\\>\n> > **bold**\n\n".repeat(4_000);
+        assert!(rewritten.starts_with(&format!("line {breaks} ")));
+        assert_eq!(rewritten.matches(r"\<u\>").count(), 60_000);
+        assert_eq!(rewritten.matches(r"\</s\>").count(), 60_000);
+        assert_eq!(rewritten.matches("<u>kept</u>").count(), 10_000);
+        assert!(rewritten.ends_with(&expected_blocks));
+        assert!(started.elapsed() < std::time::Duration::from_secs(8));
     }
 
     #[test]
