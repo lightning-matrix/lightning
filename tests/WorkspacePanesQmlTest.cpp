@@ -626,6 +626,32 @@ private Q_SLOTS:
         QVERIFY(!pane1->property("findOpen").toBool());
     }
 
+    void escapeClosesFindInTheFocusedPaneOnly()
+    {
+        openTwoPanes();
+        ConversationPane *p1 = m_controller->panes()->paneForId(
+            QStringLiteral("p1"));
+        ConversationPane *p2 = m_controller->panes()->paneForId(
+            QStringLiteral("p2"));
+        QVERIFY(p1 && p2);
+        QQuickItem *pane1 = timelineForPane(p1->paneId());
+        QQuickItem *pane2 = timelineForPane(p2->paneId());
+        QVERIFY(pane1 && pane2);
+        QVERIFY(pane1->setProperty("findOpen", true));
+        QVERIFY(pane2->setProperty("findOpen", true));
+        QQuickItem *input = findItem(pane2, QStringLiteral("composerInput"));
+        QVERIFY(input);
+        input->forceActiveFocus(Qt::MouseFocusReason);
+        QTRY_COMPARE(m_controller->focusedPane(), p2);
+
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(!pane2->property("findOpen").toBool());
+        QVERIFY(pane1->property("findOpen").toBool());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTest::qWait(30);
+        QVERIFY(pane1->property("findOpen").toBool());
+    }
+
     void f6CyclesThroughPanes()
     {
         openTwoPanes();

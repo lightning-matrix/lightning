@@ -1050,7 +1050,7 @@ Rectangle {
         // neither, so exclude the owners explicitly: an active autoscroll and a
         // forward selection have their own Escape. Also gated to this screen,
         // since Settings keeps MainScreen loaded and Shortcuts match by window.
-        enabled: !app.appLock.locked && app.currentScreen === 1
+        enabled: root.isFocusedPane && !app.appLock.locked && app.currentScreen === 1
                  && !timeline.emojiPickerOpen && !middleClickScroller.active
                  && !app.forward.selecting
                  && !app.bulkRedaction.selecting && !app.bulkRedaction.running
