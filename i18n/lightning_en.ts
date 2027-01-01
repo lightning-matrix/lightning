@@ -11341,9 +11341,9 @@ Signing out and signing in again is the only fix.</source>
     <name>HiddenEventLines</name>
     <message numerus="yes">
         <source>%n earlier hidden event(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n earlier hidden event</numerusform>
+            <numerusform>%n earlier hidden events</numerusform>
         </translation>
     </message>
     <message>
@@ -23598,9 +23598,9 @@ Signing out and signing in again is the only fix.</source>
     </message>
     <message numerus="yes">
         <source>%n request(s) to join</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%n request to join</numerusform>
+            <numerusform>%n requests to join</numerusform>
         </translation>
     </message>
     <message>
@@ -37279,7 +37279,7 @@ Proposed audience
     </message>
     <message numerus="yes">
         <source>%n line(s)</source>
-        <translation type="unfinished">
+        <translation>
             <numerusform>%n line</numerusform>
             <numerusform>%n lines</numerusform>
         </translation>
@@ -37310,9 +37310,9 @@ Proposed audience
     </message>
     <message numerus="yes">
         <source>Only the first %n line(s) are shown. Save the file to see the rest.</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Only the first %n line is shown. Save the file to see the rest.</numerusform>
+            <numerusform>Only the first %n lines are shown. Save the file to see the rest.</numerusform>
         </translation>
     </message>
     <message>
@@ -39559,9 +39559,9 @@ Proposed audience
     </message>
     <message numerus="yes">
         <source>Room information, %n request(s) to join</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Room information, %n request to join</numerusform>
+            <numerusform>Room information, %n requests to join</numerusform>
         </translation>
     </message>
     <message>
