@@ -64,6 +64,8 @@ html5ever = "0.39.0"
 tendril = "0.5"
 # MIME values for SDK attachment sending; the version matrix-sdk already uses.
 mime = "0.3"
+# Already in the lock through ruma, which turns Markdown into HTML with it.
+pulldown-cmark = { version = "0.13", default-features = false }
 once_cell = "1"
 # MSC4143 rtc member identity is unpadded-base64(sha256(canonical JSON)).
 # Already pinned transitively by matrix-sdk.

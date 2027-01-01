@@ -871,7 +871,9 @@ bool RichComposition::markdownShowsAs(const QString &markdown,
     html.replace(image, QStringLiteral("\\1"));
     html.replace(mention, QString(hole));
     QTextDocument fromMarkdown;
-    fromMarkdown.setMarkdown(markdown, QTextDocument::MarkdownDialectGitHub);
+    fromMarkdown.setMarkdown(
+        markdown, QTextDocument::MarkdownFeatures(QTextDocument::MarkdownDialectGitHub)
+                      | QTextDocument::MarkdownNoHTML);
     QTextDocument fromHtml;
     fromHtml.setHtml(withImageAlts(html));
     const auto words = [](const QTextDocument &document) {

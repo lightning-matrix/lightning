@@ -829,6 +829,15 @@ private Q_SLOTS:
         }
     }
 
+    void aTypedTagOpensForEditingAsTyped()
+    {
+        const QString body = QStringLiteral("use <div> and **bold**");
+        QList<mention::MentionRef> refs;
+        QCOMPARE(RichComposition::editSeed(
+                     body, QStringLiteral("use &lt;div&gt; and <strong>bold</strong>"), &refs),
+                 body);
+    }
+
     void aBodyThatIsItsOwnMarkdownStaysTheSeed()
     {
         QVERIFY(RichComposition::markdownFromSanitizedHtml(
