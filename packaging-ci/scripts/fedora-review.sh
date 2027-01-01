@@ -6,9 +6,9 @@
 #
 #   fedora-review.sh <outdir>
 #
-# FEDORA_RELEASE=1 takes Source0 from GitHub instead of from the checkout, which
-# must be the release's commit. The source packages it leaves are then the ones
-# to submit.
+# FEDORA_RELEASE=1 takes Source0 from GitHub and makes the vendor tarball from it;
+# only the specs come from the checkout. The source packages it leaves are then
+# the ones to submit. FEDORA_SRPM_ONLY=1 stops after making them.
 #
 # Every check runs even when an earlier one fails; the exit status is the sum.
 set -Eeuo pipefail
@@ -47,19 +47,20 @@ export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$T
 version="$(sed -n 's/^    VERSION \([0-9][0-9.]*\)$/\1/p' "$TOP/CMakeLists.txt" | head -n1)"
 [[ -n "$version" ]] || { echo 'no version in CMakeLists.txt' >&2; exit 1; }
 source0="$BUILD/SOURCES/lightning-matrix-$version.tar.gz"
+vendor_scripts="$SCRIPTS"
 if [[ "${FEDORA_RELEASE:-}" == 1 ]]; then
     cp "$FEDORA/lightning-matrix.spec" "$BUILD/SPECS/"
     spectool --get-files --source 0 --directory "$BUILD/SOURCES" "$BUILD/SPECS/lightning-matrix.spec"
     [[ -f "$source0" ]] || { echo "the spec is not at version $version" >&2; exit 1; }
-    [[ "$(gzip -dc "$source0" | git get-tar-commit-id)" == "$(git -C "$TOP" rev-parse HEAD)" ]] ||
-        { echo "the release v$version was not made from this commit" >&2; exit 1; }
+    tar -xzf "$source0" -C /tmp
+    vendor_scripts="/tmp/lightning-$version/packaging-ci/scripts"
 else
     # What GitHub serves for a tag: the repository's name and the version.
     git -C "$TOP" archive --format=tar --prefix="lightning-$version/" HEAD | gzip -n >"$source0"
     sed "s/^Version:        .*/Version:        $version/" "$FEDORA/lightning-matrix.spec" \
         >"$BUILD/SPECS/lightning-matrix.spec"
 fi
-"$SCRIPTS/make-fedora-vendor-tarball.sh" "$BUILD/SOURCES"
+"$vendor_scripts/make-fedora-vendor-tarball.sh" "$BUILD/SOURCES"
 cp "$FEDORA/google-material-symbols-fonts.spec" "$BUILD/SPECS/"
 cp "$FEDORA"/*.conf "$BUILD/SOURCES/"
 cp "$BUILD/SOURCES/lightning-matrix-$version-vendor.tar.xz" "$OUTDIR/"
@@ -70,6 +71,15 @@ done
 spectool --get-files --directory "$BUILD/SOURCES" "$BUILD/SPECS/google-material-symbols-fonts.spec"
 spectool --get-files --source 2 --directory "$BUILD/SOURCES" "$BUILD/SPECS/lightning-matrix.spec"
 chown -R builder: /home/builder
+
+if [[ "${FEDORA_SRPM_ONLY:-}" == 1 ]]; then
+    step 'source packages only'
+    for spec in "$BUILD"/SPECS/*.spec; do as_builder rpmbuild -bs "$spec"; done
+    cp "$BUILD"/SRPMS/*.src.rpm "$BUILD"/SPECS/*.spec "$OUTDIR/"
+    rpmlint "$BUILD"/SPECS/*.spec "$BUILD"/SRPMS/*.src.rpm 2>&1 | tee "$OUTDIR/rpmlint.txt" || :
+    if grep -qE ': E: ' "$OUTDIR/rpmlint.txt"; then exit 1; fi
+    exit 0
+fi
 
 step 'icon font package'
 dnf builddep -y "$BUILD/SPECS/google-material-symbols-fonts.spec"

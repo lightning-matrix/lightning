@@ -1,5 +1,4 @@
-# Upstream tags no releases of these fonts: 4.0.0 is the newest tag of the
-# repository, from before they were added, and new files are pushed to master.
+# Upstream has no release with these fonts, so this is a snapshot
 %global commit      10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7
 %global shortcommit %{sub %{commit} 1 7}
 %global snapdate    20261023
@@ -45,9 +44,6 @@ This package contains the rounded style.}
 
 This package contains the sharp style.}
 
-# Single files, because an archive of the repository is several gigabytes. The
-# fonts are not built here: Google publishes no sources for them, and only
-# variable fonts exist.
 %global raw https://github.com/google/material-design-icons/raw/%{commit}
 Source0:        %{raw}/LICENSE#/material-design-icons-%{shortcommit}-LICENSE
 Source1:        %{raw}/variablefont/MaterialSymbolsOutlined%%5BFILL%%2CGRAD%%2Copsz%%2Cwght%%5D.ttf#/MaterialSymbolsOutlined-%{shortcommit}.ttf
@@ -73,8 +69,6 @@ cp -p %{SOURCE3} MaterialSymbolsSharp.ttf
 
 %build
 %fontbuild -a
-# fc-scan reports a variable font once without a name, which the macro writes as
-# an empty element.
 sed -i '/<font><\/font>/d' %{fontorg}.*.metainfo.xml
 
 %install

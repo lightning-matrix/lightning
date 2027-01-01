@@ -17,7 +17,7 @@ Two packages are submitted: `google-material-symbols-fonts` (the icons) and
 
 ## 2. Source packages (CI, then you)
 
-- [ ] Start the CI job on the commit of the tag, with `FEDORA_REVIEW=1` and
+- [ ] Start the CI job after the tag exists, with `FEDORA_REVIEW=1` and
       `FEDORA_RELEASE=1` ([`packaging-ci/ci/fedora-review.yml`](../packaging-ci/ci/fedora-review.yml)).
       Its artifacts are both `.src.rpm` files, both specs, the build log, rpmlint
       and the licence check.
