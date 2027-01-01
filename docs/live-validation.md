@@ -20,6 +20,14 @@ record exists. scripted: an automated or headless run; maintainer: run by hand
 | Durable outbox and attachment transfers | `0.10.7+git20261201.95c85ef` Flatpak (fork pipeline 3139409926) | Linux Wayland (headless), Flatpak | Continuwuity and matrix-nio second client | NOT TESTED | every scenario: the run's raw outputs are no longer available | 2026-12-01 |
 | Legacy 1:1 calls, encrypted 2-member DM | `82515f1d` Flatpak (pipeline 3187288405) | Linux Wayland (headless), Flatpak | Lightning tx→rx | PASS (scripted) | Element both directions, rx-initiated legacy, plain rooms, glare, sleep/wake | 2026-12-11 |
 
+## 2027-01-01 — the 0.11.2 release round
+
+- Update from the published 0.11.1 AppImage, same profile: **PASS**.
+- Two Lightning clients in a MatrixRTC call for 10 minutes, mute, leave and rejoin: **PASS**, no lost packets.
+- Windows 11 guest, portable build: **PASS**.
+- macOS quit: **PASS**, 13 of 13 without a crash report (10 reports before the fix).
+- Real keyring, in-app update, notification clicks, sound on real hardware: **NOT TESTED** this round.
+
 ## 2026-12-11 — PJ-1T1-10: legacy call interoperability matrix
 
 An agent's run, not Rokas's confirmation. Build `82515f1d` (0.10.7) from
