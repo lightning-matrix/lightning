@@ -12,6 +12,7 @@
 #include <QQuickWindow>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QSize>
 #include <QTemporaryDir>
 
 #include <memory>
@@ -641,35 +642,150 @@ private Q_SLOTS:
     void theTextKeepsItsWidthWhoeverHasReadIt_data()
     {
         QTest::addColumn<int>("layout");
-        QTest::newRow("modern") << 0;
-        QTest::newRow("bubbles") << 1;
-        QTest::newRow("compact") << 2;
+        QTest::addColumn<qreal>("textScale");
+        QTest::newRow("modern") << 0 << qreal(1.0);
+        QTest::newRow("bubbles") << 1 << qreal(1.0);
+        QTest::newRow("compact") << 2 << qreal(1.0);
+        const qreal minScale = SettingsManager::kMinTextScale / 100.0;
+        const qreal maxScale = SettingsManager::kMaxTextScale / 100.0;
+        QTest::newRow("bubbles-min-scale") << 1 << minScale;
+        QTest::newRow("bubbles-max-scale") << 1 << maxScale;
+        QTest::newRow("modern-max-scale") << 0 << maxScale;
     }
+
     void theTextKeepsItsWidthWhoeverHasReadIt()
     {
         QFETCH(int, layout);
+        QFETCH(qreal, textScale);
         AppController app(AppController::MockBackend);
         app.settings()->setMessageLayout(layout);
         QVariantMap f = baseFixture();
-        f.insert(QStringLiteral("isOwn"), false);
         f.insert(QStringLiteral("body"),
                  QStringLiteral("a long message that wraps ").repeated(20));
         qreal width = -1;
         qreal height = -1;
-        for (const int readers : {0, 1, 2, 3, 4, 12}) {
-            f.insert(QStringLiteral("readReceipts"), receipts(readers));
+        qreal pillWidth = -1;
+        qreal railWidth = -1;
+        for (const int readers : {0, 1, 2, 3, 4, 12, 120}) {
+            f.insert(QStringLiteral("readReceipts"), receipts(qMin(readers, 16)));
             f.insert(QStringLiteral("readReceiptsTotal"), readers);
             Delegate d;
-            QVERIFY(build(app, f, d));
+            QVERIFY(build(app, f, d, layout == 1));
+            auto *theme = d.engine->singletonInstance<QObject *>(
+                QStringLiteral("MatrixClient"), QStringLiteral("AppTheme"));
+            QVERIFY(theme && theme->setProperty("textScale", textScale));
+            settle();
+
+            QCOMPARE(d.root->property("bubbleMode").toBool(), layout == 1);
             auto *body = find(d, "messageBody");
             QVERIFY(body && body->width() > 0);
             if (width < 0) {
                 width = body->width();
                 height = d.root->implicitHeight();
+                railWidth = d.root->property("receiptRailWidth").toReal();
             }
             QVERIFY2(body->width() == width && d.root->implicitHeight() == height,
                      qPrintable(QStringLiteral("%1 readers: %2")
                                     .arg(readers).arg(diag(d))));
+            QCOMPARE(d.root->property("receiptRailWidth").toReal(), railWidth);
+            if (readers > 3) {
+                auto *pill = find(d, "readReceiptOverflow");
+                auto *label = find(d, "readReceiptOverflowLabel");
+                auto *row = find(d, "readReceiptRow");
+                QVERIFY(pill && pill->isVisible() && label && row);
+                if (pillWidth < 0)
+                    pillWidth = pill->width();
+                QCOMPARE(pill->width(), pillWidth);
+                QVERIFY(label->implicitWidth() + 8 <= pillWidth);
+                QCOMPARE(row->width(), railWidth);
+                if (readers == 120)
+                    QCOMPARE(label->property("text").toString(), QStringLiteral("99+"));
+            }
+        }
+    }
+
+    void narrowBubblesKeepMediaSizeWithAndWithoutReceipts_data()
+    {
+        QTest::addColumn<QString>("role");
+        QTest::addColumn<QString>("itemName");
+        QTest::addColumn<QString>("groupRole");
+        QTest::addColumn<bool>("caption");
+        QTest::newRow("image") << QStringLiteral("isImage")
+            << QStringLiteral("imageMedia") << QString() << false;
+        QTest::newRow("captioned-image") << QStringLiteral("isImage")
+            << QStringLiteral("imageMedia") << QString() << true;
+        QTest::newRow("video") << QStringLiteral("isVideo")
+            << QStringLiteral("videoMedia") << QString() << false;
+        QTest::newRow("sticker") << QStringLiteral("isSticker")
+            << QStringLiteral("stickerMedia") << QString() << false;
+        QTest::newRow("grid") << QStringLiteral("isImage")
+            << QStringLiteral("imageGrid") << QStringLiteral("imageGridItems") << false;
+        QTest::newRow("gallery") << QStringLiteral("isImage")
+            << QStringLiteral("messageGallery") << QStringLiteral("galleryItems") << false;
+    }
+
+    void narrowBubblesKeepMediaSizeWithAndWithoutReceipts()
+    {
+        QFETCH(QString, role);
+        QFETCH(QString, itemName);
+        QFETCH(QString, groupRole);
+        QFETCH(bool, caption);
+        AppController app(AppController::MockBackend);
+        app.settings()->setMessageLayout(1);
+        QVariantMap f = baseFixture();
+        f.insert(role, true);
+        f.insert(QStringLiteral("mediaWidth"), 800);
+        f.insert(QStringLiteral("mediaHeight"), 800);
+        f.insert(QStringLiteral("mediaFilename"), QStringLiteral("media"));
+        f.insert(QStringLiteral("body"), caption
+            ? QStringLiteral("a long caption that wraps ").repeated(12)
+            : QStringLiteral("media"));
+        if (!groupRole.isEmpty()) {
+            const QVariantMap picture{
+                {QStringLiteral("kind"), QStringLiteral("image")},
+                {QStringLiteral("width"), 800},
+                {QStringLiteral("height"), 800},
+            };
+            f.insert(groupRole, QVariantList{picture, picture});
+            if (groupRole == QStringLiteral("imageGridItems"))
+                f.insert(QStringLiteral("imageGridIndex"), 0);
+        }
+
+        const QByteArray name = itemName.toLatin1();
+        const auto buildMedia = [&](Delegate &d) {
+            if (!build(app, f, d, true))
+                return static_cast<QQuickItem *>(nullptr);
+            d.root->setWidth(360);
+            settle();
+            return find(d, name.constData());
+        };
+
+        set(app, "timelineReadReceipts", kHide);
+        QSizeF originalSize;
+        {
+            Delegate hidden;
+            auto *media = buildMedia(hidden);
+            QVERIFY(media && media->width() > 0 && media->height() > 0);
+            originalSize = QSizeF(media->width(), media->height());
+        }
+        set(app, "timelineReadReceipts", kShow);
+        QSizeF captionSize;
+        for (const int readers : {0, 120}) {
+            f.insert(QStringLiteral("readReceipts"), receipts(qMin(readers, 16)));
+            f.insert(QStringLiteral("readReceiptsTotal"), readers);
+            Delegate shown;
+            auto *media = buildMedia(shown);
+            QVERIFY(media);
+            QVERIFY(shown.root->property("bubbleMode").toBool());
+            QCOMPARE(QSizeF(media->width(), media->height()), originalSize);
+            if (caption) {
+                auto *body = find(shown, "messageBody");
+                QVERIFY(body && body->width() > 0 && body->width() < media->width());
+                if (readers == 0)
+                    captionSize = QSizeF(body->width(), body->height());
+                else
+                    QCOMPARE(QSizeF(body->width(), body->height()), captionSize);
+            }
         }
     }
 

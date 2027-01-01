@@ -764,7 +764,10 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   normal window-active/near-bottom rule; notifications are suppressed only for
   rooms visible at latest.
   Going to a Space home closes only the focused pane's view, and a timeline
-  reload restarts every open one.
+  reload restarts every open one. Settings suspends open side threads in
+  every pane and restores them on return, regardless of how they were opened.
+  This restoration is held in memory. A side thread the reader closed stays
+  closed.
 - **Persistence.** One `accounts/<slug>/workspaces` QSettings value holds the
   JSON record (v1) and is written debounced; invalid panes drop individually,
   a newer or damaged file loads the default and is not overwritten until the
@@ -808,8 +811,10 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   and a failed READ keeps the last known list — a flaky connection must not
   read as "nothing is pinned any more". A remote change arrives as a
   payload-free `room_pinned_changed` poke answered by re-reading, so remote
-  and local converge on one path. Entry previews are decrypted text in an
-  encrypted room: **MEMORY ONLY, never CacheStore**. NOT TESTED
+  and local converge on one path. A pinned message uses the latest showable,
+  SDK-validated edit from the same room, ordering ties by the greatest event
+  ID. If no edit qualifies, the preview uses the original. Entry previews are
+  decrypted text in an encrypted room: **MEMORY ONLY, never CacheStore**. NOT TESTED
 - SDK-backed live timelines and local echoes
 - Text, rich replies, edits, reactions, redactions, typing indicators, read
   receipts, mentions, and room-state activity rows
@@ -5016,7 +5021,8 @@ live, and the server answers presence. Research and design: vault note
   `<sub>`, `<sup>`, `<del>`, `<s>`, `<u>` (bare, paired and nested properly)
   and `<br>` / `<br/>` (`kept_html` in `rust/src/timeline.rs`). A tag that
   opens a line does not stop Markdown in the lines below it; comments, script,
-  style, pre and textarea stay literal to their end. Known limit:
+  style, pre and textarea stay literal to their end. The HTML rewrite uses
+  linear work in the input size. Known limit:
   the rich box shows these tags as text and sends them as text.
 - Editing a rich-mode send seeds the box with markdown only when the message is
   entirely bold, italic, strike, inline code and http(s) links, with text that
@@ -5152,6 +5158,10 @@ live, and the server answers presence. Research and design: vault note
   no part is On hover and while the timeline suspends row hover during a
   scroll), the row is keyboard-selected, its actions are pinned, or its menu
   is open.
+- With receipts enabled, message text and captions reserve count-independent
+  space on rows with a side receipt strip. Media keeps its usual size. The
+  strip fits three avatars and a count pill sized from the scaled font. The
+  pill displays `99+` above 99 overflow readers.
 - Hiding read receipts is display only; whether this account SENDS them is
   the Privacy setting `readReceiptMode`.
 - Large emoji off renders an emoji-only message at the body size.

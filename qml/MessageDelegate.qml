@@ -2159,18 +2159,23 @@ Item {
         }
     }
 
-    // Room for three faces and a count, whoever has read the message: text
-    // must not reflow while receipts come and go.
+    readonly property int receiptMaxAvatars: 3
+    readonly property real receiptAvatarWidth: 18
+    readonly property real receiptSpacing: -6
+    readonly property real receiptPillWidth:
+        Math.max(receiptAvatarWidth, AppTheme.receiptCountWidth + 8)
     readonly property real receiptRailWidth:
-        Math.max(60, receiptStripLoader.rowWidth)
+        receiptMaxAvatars * (receiptAvatarWidth + receiptSpacing) + receiptPillWidth
+    function receiptReserve(width) {
+        return Math.max(0, bubble.logicalX + bubble.width
+                        - Math.max(root.avatarGutterWidth,
+                                   receiptStripLoader.width - width)
+                        + AppTheme.spacingXS)
+    }
     readonly property real receiptRailReserve:
         (!root.bubbleMode && root.receiptsMode !== 2 && !root.isVirtualRow
          && !model.redacted)
-        ? Math.max(0, (bubble.logicalX + bubble.width)
-                      - Math.max(root.avatarGutterWidth,
-                                 receiptStripLoader.width
-                                 - root.receiptRailWidth)
-                      + AppTheme.spacingXS)
+        ? receiptReserve(root.receiptRailWidth)
         : 0
 
     readonly property bool ownBubbleReceiptFooter:
@@ -2201,18 +2206,22 @@ Item {
         ? root.receiptRailWidth + AppTheme.spacingXS
         : 0
 
+    readonly property real bubbleContentInset: root.mediaRowBody
+        ? 0 : root.bubbleReceiptInset
+
     // From root.width, not bubbleRow.width: the polished row width lags a resize.
     readonly property real contentInnerCap: {
         var avail = Math.max(1, root.width - layout.x
                                  - root.threadTagRailWidth
                                  - root.avatarGutterWidth)
         if (root.bubbleMode)
-            avail = Math.max(60, avail - 40 - root.bubbleReceiptInset)
+            avail = Math.max(60, avail - 40 - root.bubbleContentInset)
         return Math.max(1, avail - root.bubblePad * 2)
     }
 
     readonly property real bodyTextCap: root.bubbleMode
-        ? Math.min(720, root.contentInnerCap)
+        ? Math.min(720, Math.max(60 - root.bubblePad * 2,
+                   root.contentInnerCap - (root.mediaRowBody ? root.bubbleReceiptInset : 0)))
         : root.contentInnerCap
 
     // Media cards keep their own controls in their top-right corner, so their
@@ -2756,7 +2765,7 @@ Item {
                 objectName: "messageContentColumn"
                 readonly property real logicalX: root.bubbleMode && model.isOwn === true
                    ? Math.max(root.avatarGutterWidth,
-                              parent.width - width - root.bubbleReceiptInset)
+                              parent.width - width - root.bubbleContentInset)
                    : root.avatarGutterWidth
                 x: root.rtl ? parent.width - logicalX - width : logicalX
                 width: root.bubbleMode
@@ -2764,7 +2773,7 @@ Item {
                                   + (mentionBarVisible ? 8 : 0),
                                   Math.max(60, parent.width
                                                - root.avatarGutterWidth - 40
-                                               - root.bubbleReceiptInset))
+                                               - root.bubbleContentInset))
                        : Math.max(1, parent.width - root.avatarGutterWidth)
                 height: implicitHeight
                 implicitHeight: bubbleContent.implicitHeight + root.bubblePad * 2
@@ -2856,7 +2865,7 @@ Item {
                         // feeds the child's own input and collapsed the header
                         // to one pixel. Derived from bubbleRow (inert:
                         // fillWidth, no implicit width), mirroring the bubble's
-                        // whole cap including bubbleReceiptInset.
+                        // whole cap.
                         Layout.maximumWidth: root.bubbleMode
                             ? root.contentInnerCap
                             : Math.max(1, bubble.width - 112)
@@ -3898,7 +3907,8 @@ Item {
                         Layout.preferredWidth: item ? item.implicitWidth : 0
                         Layout.preferredHeight: item ? item.implicitHeight : 0
                         Layout.fillWidth: true
-                        Layout.rightMargin: root.receiptRailReserve
+                        Layout.rightMargin: !root.bubbleMode && receiptStripLoader.visible
+                            ? root.receiptReserve(receiptStripLoader.rowWidth) : 0
                         sourceComponent: RowLayout {
                             id: metaRow
                             readonly property Item statusItem: metaLabel
@@ -5193,19 +5203,18 @@ Item {
             id: readReceiptStrip
             objectName: "readReceiptStrip"
             readonly property var receipts: model.readReceipts || []
-            readonly property int maxAvatars: 3
             readonly property int totalOthers:
                 model.readReceiptsTotal >= 0 ? model.readReceiptsTotal
                                              : receipts.length
             readonly property int overflowCount:
-                Math.max(0, totalOthers - Math.min(shown.length, maxAvatars))
+                Math.max(0, totalOthers - Math.min(shown.length, root.receiptMaxAvatars))
             readonly property bool sentOnly:
                 model.sentReceipt === true && receipts.length === 0
 
             property var shown: []
             function refreshShown() {
                 var next = []
-                var n = Math.min(receipts.length, maxAvatars)
+                var n = Math.min(receipts.length, root.receiptMaxAvatars)
                 for (var i = 0; i < n; ++i) {
                     var r = receipts[i]
                     next.push({ userId: r.userId || "",
@@ -5269,7 +5278,7 @@ Item {
                      : Math.max(root.avatarGutterWidth,
                                 readReceiptStrip.width - width)
                 y: root.ownBubbleReceiptFooter ? 0 : -height
-                spacing: -6
+                spacing: root.receiptSpacing
 
                 property int hoverIndex: -1
                 readonly property int liftSlots:
@@ -5308,7 +5317,7 @@ Item {
 
                 readonly property int restChips:
                     Math.min(readReceiptStrip.shown.length,
-                             readReceiptStrip.maxAvatars)
+                             root.receiptMaxAvatars)
                 readonly property int restOverflow:
                     Math.max(0, readReceiptStrip.totalOthers - restChips)
                 function readTimeText(tsMs) {
@@ -5384,7 +5393,7 @@ Item {
                                 easing.bezierCurve: [0.22, 1, 0.36, 1, 1, 1]
                             }
                         }
-                        width: 18
+                        width: root.receiptAvatarWidth
                         height: 18
                         radius: 9
                         color: AppTheme.background
@@ -5447,7 +5456,7 @@ Item {
                     id: sentCheck
                     objectName: "sentReceiptCheck"
                     visible: readReceiptStrip.sentOnly
-                    width: 18
+                    width: root.receiptAvatarWidth
                     height: 18
                     property real glideY: 0
                     transform: Translate { y: sentCheck.glideY }
@@ -5488,7 +5497,7 @@ Item {
                         }
                     }
                     visible: receiptRow.restOverflow > 0
-                    width: Math.max(18, overflowLabel.implicitWidth + 8)
+                    width: root.receiptPillWidth
                     height: 18
                     radius: AppTheme.radiusPill
                     color: AppTheme.surface
@@ -5505,12 +5514,11 @@ Item {
                     }
                     transform: Translate { y: -overflowPill.liftNow }
                     Label {
-                        id: overflowLabel
+                        objectName: "readReceiptOverflowLabel"
                         anchors.centerIn: parent
-                        text: "+" + receiptRow.restOverflow
+                        text: AppTheme.receiptCountLabel(receiptRow.restOverflow)
                         color: AppTheme.textSecondary
-                        font.pixelSize: AppTheme.fontMicro
-                        font.weight: AppTheme.weightBold
+                        font: AppTheme.receiptCountMetrics.font
                     }
                     Loader {
                         anchors.fill: parent
