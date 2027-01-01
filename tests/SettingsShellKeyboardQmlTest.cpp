@@ -3,6 +3,8 @@
 // starts on Cancel and hands focus back, Escape leaves a field before it
 // leaves Settings, and the page scrolls and opens its copy-link menu from the
 // keyboard. Production Main window, mock backend.
+#include <utility>
+
 #include <QtTest/QtTest>
 #include <QGuiApplication>
 #include <QClipboard>
@@ -815,10 +817,20 @@ private slots:
         const auto stopPractice = qScopeGuard([&] {
             QMetaObject::invokeMethod(card, "stop");
         });
-        const auto press = [this](QQuickItem *target) {
-            QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier,
-                              target->mapToScene(QPointF(target->width() / 2,
-                                                         target->height() / 2)).toPoint());
+        const auto centre = [](QQuickItem *target) {
+            return target->mapToScene(QPointF(target->width() / 2,
+                                              target->height() / 2)).toPoint();
+        };
+        // The card grows and the page scrolls after the switch turns on.
+        const auto press = [&](QQuickItem *target) {
+            QPoint at(-1, -1);
+            QTRY_VERIFY_WITH_TIMEOUT(
+                [&] {
+                    const QPoint before = std::exchange(at, centre(target));
+                    return at == before && target->height() > 0
+                        && m_window->contentItem()->contains(at);
+                }(), 5000);
+            QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, at);
         };
         for (int round = 0; round < 2; ++round) {
             press(check);
