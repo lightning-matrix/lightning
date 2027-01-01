@@ -3,8 +3,6 @@
 // starts on Cancel and hands focus back, Escape leaves a field before it
 // leaves Settings, and the page scrolls and opens its copy-link menu from the
 // keyboard. Production Main window, mock backend.
-#include <utility>
-
 #include <QtTest/QtTest>
 #include <QGuiApplication>
 #include <QClipboard>
@@ -20,6 +18,7 @@
 #include "app/AppController.h"
 #include "auth/AuthManager.h"
 #include "matrix/MockMatrixClient.h"
+#include "support/SettledClick.h"
 
 namespace {
 constexpr int kSignalTimeoutMs = 5000;
@@ -813,36 +812,39 @@ private slots:
         auto *card = item("shortcutPracticeCard");
         auto *check = item("shortcutPracticeCheck");
         auto *sink = item("shortcutPracticeSink");
-        QVERIFY(card && check && sink);
+        auto *flick = item("settingsContentFlick");
+        QVERIFY(card && check && sink && flick);
         const auto stopPractice = qScopeGuard([&] {
             QMetaObject::invokeMethod(card, "stop");
         });
-        const auto centre = [](QQuickItem *target) {
-            return target->mapToScene(QPointF(target->width() / 2,
-                                              target->height() / 2)).toPoint();
-        };
-        // The card grows and the page scrolls after the switch turns on.
-        const auto press = [&](QQuickItem *target) {
-            QPoint at(-1, -1);
-            QTRY_VERIFY_WITH_TIMEOUT(
-                [&] {
-                    const QPoint before = std::exchange(at, centre(target));
-                    return at == before && target->height() > 0
-                        && m_window->contentItem()->contains(at);
-                }(), 5000);
+        const auto click = [&](QQuickItem *target) {
+            QPointF centre;
+            if (!testsupport::settledScenePoint(m_window, target, &centre))
+                return false;
+            const QPoint at = centre.toPoint();
+            if (!target->isVisible() || !target->isEnabled()
+                || !target->contains(target->mapFromScene(at))
+                || !flick->contains(flick->mapFromScene(at)))
+                return false;
             QTest::mouseClick(m_window, Qt::LeftButton, Qt::NoModifier, at);
+            return true;
         };
         for (int round = 0; round < 2; ++round) {
-            press(check);
+            QVERIFY2(click(check), "the practice switch is outside the visible page");
             QTRY_VERIFY(card->property("practicing").toBool());
             QTRY_VERIFY(sink->hasActiveFocus());
             auto *next = item("shortcutPracticeNextButton");
             QVERIFY(next);
+            QSignalSpy pressed(next, SIGNAL(pressed()));
+            QSignalSpy clicked(next, SIGNAL(clicked()));
             const QString before = card->property("currentAction").toString();
-            press(next);
+            QVERIFY2(click(next), "Try another is outside the visible page or disabled");
+            QCOMPARE(pressed.count(), 1);
+            QCOMPARE(clicked.count(), 1);
             QVERIFY(card->property("currentAction").toString() != before);
             QVERIFY(card->property("practicing").toBool());
-            press(check);
+            QVERIFY(sink->hasActiveFocus());
+            QVERIFY2(click(check), "the practice switch is outside the visible page");
             QCoreApplication::processEvents();
             QVERIFY2(!card->property("practicing").toBool(),
                      "clicking the switch off started the practice again");

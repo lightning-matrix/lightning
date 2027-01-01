@@ -1479,14 +1479,14 @@ private Q_SLOTS:
         QVERIFY2(row && body && quote, "row, body or reply quote missing");
         QVERIFY(body->isVisible() && quote->isVisible());
         const qreal edge = rightEdgeIn(row, d.root);
+        const qreal textEdge = edge - d.root->property("receiptRailReserve").toReal();
         const qreal bodyRight = rightEdgeIn(body, d.root);
         const qreal quoteRight = rightEdgeIn(quote, d.root);
         const qreal painted = body->property("contentWidth").toReal();
-        QVERIFY2(bodyRight >= edge - 1.0 && bodyRight <= edge + 0.5,
+        QVERIFY2(bodyRight >= textEdge - 1.0 && bodyRight <= textEdge + 0.5,
                  qPrintable(QStringLiteral(
-                     "a %1px row: the body ends at %2 and the row at %3, "
-                     "leaving %4px of empty band beside the text")
-                     .arg(width).arg(bodyRight).arg(edge).arg(edge - bodyRight)));
+                     "a %1px row: the body ends at %2 and the text area at %3")
+                     .arg(width).arg(bodyRight).arg(textEdge)));
         QVERIFY2(painted >= body->width() - 90,
                  qPrintable(QStringLiteral("the lines fill %1 of a %2px column")
                                 .arg(painted).arg(body->width())));
@@ -3270,11 +3270,12 @@ private Q_SLOTS:
             QVERIFY(doc);
             QCOMPARE(doc->firstBlock().textDirection(), Qt::RightToLeft);
             const qreal start = paragraphStartIn(body, doc->firstBlock(), d.root);
-            QVERIFY2(qAbs(start - rightEdgeIn(column, d.root)) <= 1.5,
+            const qreal textEdge = rightEdgeIn(column, d.root)
+                - d.root->property("receiptRailReserve").toReal();
+            QVERIFY2(qAbs(start - textEdge) <= 1.5,
                      qPrintable(QStringLiteral(
-                         "the Arabic paragraph starts at %1 and the column "
-                         "ends at %2 — it reads left-aligned")
-                         .arg(start).arg(rightEdgeIn(column, d.root))));
+                         "the Arabic paragraph starts at %1 and the text area ends at %2")
+                         .arg(start).arg(textEdge)));
         }
 
         QVariantMap g = baseFixture();
@@ -3324,13 +3325,15 @@ private Q_SLOTS:
             QTextDocument *doc = documentOf(body);
             QVERIFY(doc);
             QCOMPARE(doc->blockCount(), 2);
+            const qreal textRight = rightEdgeIn(column, d.root)
+                - d.root->property("receiptRailReserve").toReal();
+            const qreal textLeft = leftEdgeIn(column, d.root);
             int checked = 0;
             for (QTextBlock b = doc->begin(); b.isValid(); b = b.next()) {
                 const bool rtl = b.text() == arabic();
                 QCOMPARE(b.textDirection(),
                          rtl ? Qt::RightToLeft : Qt::LeftToRight);
-                const qreal edge = rtl ? rightEdgeIn(column, d.root)
-                                       : leftEdgeIn(column, d.root);
+                const qreal edge = rtl ? textRight : textLeft;
                 const qreal start = paragraphStartIn(body, b, d.root);
                 QVERIFY2(qAbs(start - edge) <= 1.5,
                          qPrintable(QStringLiteral(
