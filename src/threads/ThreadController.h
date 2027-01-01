@@ -201,7 +201,8 @@ public:
     Q_INVOKABLE void addAttachment(const QUrl &fileUrl);
     Q_INVOKABLE void addAttachments(const QVariantList &fileUrls);
     Q_INVOKABLE void addDroppedAttachments(const QList<QUrl> &urls,
-                                           const QString &portalKey);
+                                           const QString &portalKey,
+                                           bool fromClipboard = false);
     Q_INVOKABLE bool pasteFromClipboard();
     // MSC3245 voice message into the open thread (waveform entries 0..=100).
     // Send was pressed on a recording that is still being finalized: the voice

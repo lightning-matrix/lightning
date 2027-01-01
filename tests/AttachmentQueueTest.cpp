@@ -4093,16 +4093,16 @@ private Q_SLOTS:
         composer.setClient(&client);
         QSignalSpy rejected(&composer, &MessageComposer::attachmentRejected);
         composer.setRoomId(QStringLiteral("!room:example.org"));
-        composer.addDroppedAttachments({hostPath}, QStringLiteral("one-shot"));
+        composer.addDroppedAttachments({hostPath}, QStringLiteral("one-shot"), true);
         QCOMPARE(composer.attachments()->rowCount(), 1);
         composer.setRoomId(QStringLiteral("!next:example.org"));
-        composer.addDroppedAttachments({hostPath}, QStringLiteral("one-shot"));
+        composer.addDroppedAttachments({hostPath}, QStringLiteral("one-shot"), true);
         QCOMPARE(asked, 2);
         QCOMPARE(rejected.count(), 0);
         QCOMPARE(composer.attachments()->rowCount(), 1);
 
         composer.attachments()->clearAll();
-        composer.addDroppedAttachments({hostPath}, QStringLiteral("unknown"));
+        composer.addDroppedAttachments({hostPath}, QStringLiteral("unknown"), true);
         QCOMPARE(rejected.count(), 1);
         QCOMPARE(composer.attachments()->rowCount(), 0);
     }

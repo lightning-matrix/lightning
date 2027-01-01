@@ -1098,7 +1098,8 @@ void ThreadController::addAttachments(const QVariantList &fileUrls)
 }
 
 void ThreadController::addDroppedAttachments(const QList<QUrl> &urls,
-                                             const QString &portalKey)
+                                             const QString &portalKey,
+                                             bool fromClipboard)
 {
     if (!attachmentsSupported()) {
         Q_EMIT attachmentRejected(
@@ -1129,7 +1130,8 @@ void ThreadController::addDroppedAttachments(const QList<QUrl> &urls,
                 if (!reason.isEmpty())
                     Q_EMIT attachmentRejected(reason);
             }
-        });
+        },
+        fromClipboard);
 }
 
 bool ThreadController::pasteFromClipboard()
@@ -1150,7 +1152,7 @@ bool ThreadController::pasteFromClipboard()
         }
         if (!local.isEmpty()) {
             addDroppedAttachments(
-                local, AttachmentQueueModel::portalKeyFromMimeData(mime));
+                local, AttachmentQueueModel::portalKeyFromMimeData(mime), true);
             return true;
         }
     }

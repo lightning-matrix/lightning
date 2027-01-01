@@ -7,8 +7,10 @@
 #include <QBuffer>
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QHash>
 #include <QImage>
 #include <QMimeData>
+#include <QScopeGuard>
 #include <QSemaphore>
 #include <QTemporaryDir>
 #include <QThreadPool>
@@ -849,6 +851,50 @@ private Q_SLOTS:
         composer.send();
         QTRY_COMPARE(client.byteSends, 1);
         QCOMPARE(client.wire(room), QStringList{client.lastFilename});
+    }
+
+    void aDropBetweenTwoPastesKeepsTheClipboardsFile()
+    {
+        const auto reset = qScopeGuard([] {
+            AttachmentQueueModel::setPortalRetrieveHook({});
+        });
+        QTemporaryDir dir;
+        const auto exported = [&dir](const QString &name) {
+            const QString path = dir.filePath(name);
+            QFile file(path);
+            if (file.open(QIODevice::WriteOnly))
+                file.write("x");
+            return path;
+        };
+        QHash<QString, QString> answers{
+            { QStringLiteral("clip"), exported(QStringLiteral("clip.bin")) },
+            { QStringLiteral("drag"), exported(QStringLiteral("drag.bin")) } };
+        AttachmentQueueModel::setPortalRetrieveHook(
+            [&answers](const QString &key,
+                       std::function<void(bool, const QStringList &)> done) {
+                const QString path = answers.take(key);
+                done(!path.isEmpty(), path.isEmpty() ? QStringList() : QStringList{ path });
+            });
+        const QUrl hostPath = QUrl::fromLocalFile(
+            dir.filePath(QStringLiteral("not-in-the-sandbox/file.bin")));
+        auto *mime = new QMimeData;
+        mime->setUrls({ hostPath });
+        mime->setData(QStringLiteral("application/vnd.portal.filetransfer"), "clip");
+        QGuiApplication::clipboard()->setMimeData(mime);
+
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        QVERIFY(composer.pasteFromClipboard());
+        composer.addDroppedAttachments({ hostPath }, QStringLiteral("drag"));
+        QCOMPARE(composer.attachments()->rowCount(), 2);
+
+        composer.setRoomId(QStringLiteral("!other:example.org"));
+        QVERIFY(composer.pasteFromClipboard());
+        QCOMPARE(composer.attachments()->rowCount(), 1);
+        QCOMPARE(composer.attachments()->entries().constFirst().fileName,
+                 QStringLiteral("clip.bin"));
     }
 
     void aPasteOfAnEndedSessionIsNeverSentAndGivesUpItsPlace()

@@ -529,7 +529,8 @@ void MessageComposer::addAttachments(const QVariantList &fileUrls)
 }
 
 void MessageComposer::addDroppedAttachments(const QList<QUrl> &urls,
-                                            const QString &portalKey)
+                                            const QString &portalKey,
+                                            bool fromClipboard)
 {
     if (!attachmentsSupported()) {
         Q_EMIT attachmentRejected(
@@ -560,7 +561,8 @@ void MessageComposer::addDroppedAttachments(const QList<QUrl> &urls,
                     Q_EMIT attachmentRejected(reason);
             }
             Q_EMIT droppedAttachmentsResolved();
-        });
+        },
+        fromClipboard);
 }
 
 bool MessageComposer::pasteFromClipboard()
@@ -581,7 +583,7 @@ bool MessageComposer::pasteFromClipboard()
         }
         if (!local.isEmpty()) {
             addDroppedAttachments(
-                local, AttachmentQueueModel::portalKeyFromMimeData(mime));
+                local, AttachmentQueueModel::portalKeyFromMimeData(mime), true);
             return true;
         }
     }
