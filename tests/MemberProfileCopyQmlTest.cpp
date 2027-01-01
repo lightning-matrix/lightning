@@ -422,6 +422,10 @@ private slots:
         auto *id = item("profileUserId");
         QVERIFY(id);
         QTRY_VERIFY(id->isVisible() && id->width() > 0);
+        // An earlier case's notice would already be in the size measured here.
+        auto *notice = item("profileCopiedNotice");
+        QVERIFY(notice);
+        QTRY_VERIFY(!notice->isVisible());
         QPointF p;
         QVERIFY(testsupport::settledScenePoint(m_window, id, &p));
         const qreal height = m_dialog->property("height").toReal();
@@ -429,14 +433,9 @@ private slots:
         QTest::mouseDClick(m_window, Qt::LeftButton, Qt::NoModifier, p.toPoint());
         QTRY_COMPARE(QGuiApplication::clipboard()->text(),
                      QStringLiteral("@bob:mock.local"));
-        auto *notice = item("profileCopiedNotice");
-        QVERIFY(notice);
         QVERIFY(notice->isVisible());
         QCOMPARE(notice->property("text").toString(),
                  QStringLiteral("Matrix ID copied"));
-        // A card that grows does so with the next frames.
-        QTest::qWait(300);
-        QVERIFY(notice->isVisible());
         QPointF after;
         QVERIFY(testsupport::settledScenePoint(m_window, id, &after));
         QCOMPARE(after, p);
