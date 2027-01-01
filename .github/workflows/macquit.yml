@@ -2,7 +2,8 @@ name: macquit
 on:
   push:
     branches: [next-0112]
-    paths: ['.github/ci/macquit.sh']
+    paths: ['.github/ci/macquit.sh', '.github/workflows/macquit.yml']
+  workflow_dispatch:
 permissions:
   contents: read
   actions: read
@@ -16,7 +17,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run download 53145606339 -R "$GITHUB_REPOSITORY" -n lightning-macos -D pkg
-      - name: Start and quit
+      - name: Start and quit (signed-in)
+        env:
+          PYTHONUNBUFFERED: '1'
         run: bash .github/ci/macquit.sh
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
