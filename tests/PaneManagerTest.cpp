@@ -554,6 +554,56 @@ private Q_SLOTS:
         QCOMPARE(app.currentRoomId(), kRoomB);
     }
 
+    void aClosedSideThreadStaysClosedWhenAnotherPaneOpens()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString root = firstThreadRoot(mock, kRoomA);
+        QVERIFY(!root.isEmpty());
+        app.setCurrentRoomId(kRoomA);
+        app.showThread(kRoomA, root);
+        ConversationPane *pane = app.focusedPane();
+        ThreadController *thread = pane->thread();
+        QTRY_COMPARE_WITH_TIMEOUT(thread->rootEventId(), root, 3000);
+        app.workspaces()->flushNow();
+        QVERIFY(app.settings()->workspacesJson(kAlice).contains(
+            "\"threadPanel\":true"));
+
+        thread->close();
+        app.workspaces()->flushNow();
+        QVERIFY(!app.settings()->workspacesJson(kAlice).contains(
+            "\"threadPanel\":true"));
+        app.workspaces()->openInNewPane(kRoomB);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        QCOMPARE(pane->roomId(), kRoomA);
+        QVERIFY2(!thread->active(), "a new pane opened the closed thread again");
+    }
+
+    void aSideThreadChangedInThePanelIsTheOneThatIsKept()
+    {
+        AppController app(AppController::MockBackend, false, inMemoryKeyring());
+        QVERIFY(signIn(app, kAlice));
+        auto *mock = app.findChild<MockMatrixClient *>();
+        QVERIFY(mock);
+        const QString root = firstThreadRoot(mock, kRoomA);
+        const QString other = anotherEventId(mock, kRoomA, root);
+        QVERIFY(!root.isEmpty() && !other.isEmpty());
+        app.setCurrentRoomId(kRoomA);
+        app.showThread(kRoomA, root);
+        ConversationPane *pane = app.focusedPane();
+        ThreadController *thread = pane->thread();
+        QTRY_COMPARE_WITH_TIMEOUT(int(thread->state()),
+                                  int(ThreadController::Ready), 3000);
+        thread->openThread(kRoomA, other);
+        QTRY_COMPARE_WITH_TIMEOUT(int(thread->state()),
+                                  int(ThreadController::Ready), 3000);
+        app.workspaces()->openInNewPane(kRoomB);
+        QTRY_COMPARE_WITH_TIMEOUT(app.panes()->rowCount(), 2, 3000);
+        QCOMPARE(thread->rootEventId(), other);
+    }
+
     void sideThreadSourceIsIndependentOfTheRoomAndRefusedOnReopen()
     {
         AppController app(AppController::MockBackend, false, inMemoryKeyring());

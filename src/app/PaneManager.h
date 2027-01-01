@@ -129,6 +129,8 @@ Q_SIGNALS:
     // The pane left the workspace; it lives on until what was sent in it is
     // handed over. paneDropped ends that, finished or not.
     void paneRetired(QObject *pane);
+    // The reader closed or changed the side thread in its panel (empty: closed).
+    void sideThreadChanged(const QString &paneId, const QString &root);
     void paneReassigned(QObject *pane);
     void paneDropped(QObject *pane);
 
