@@ -4063,8 +4063,10 @@ true, ringSeconds, acceptOffered,
     });
     primaryPane()->pagination()->setAnchorPersistence(anchorPersistenceEnabled());
     primaryPane()->pagination()->setContextOpener([this](const QString &eventId,
-                                          qreal restoreOffset) {
-        return m_eventContext->open(m_currentRoomId, eventId, restoreOffset);
+                                          qreal restoreOffset,
+                                          const QString &searchQuery) {
+        return m_eventContext->open(m_currentRoomId, eventId, restoreOffset,
+                                    searchQuery);
     });
     primaryPane()->pagination()->setContextCloser([this] { m_eventContext->close(); });
     connect(this, &AppController::roomTimelineReady, this,
@@ -5358,6 +5360,12 @@ void AppController::refreshAnimationsSuspended()
 
 AppController::~AppController()
 {
+    // Destroying the members below sends events, and eventFilter reads members
+    // that are gone by then.
+    if (auto *application = QCoreApplication::instance())
+        application->removeEventFilter(this);
+    if (m_mainWindow)
+        m_mainWindow->removeEventFilter(this);
     m_globalShortcuts->shutdown();
     if (m_callCaptions)
         m_callCaptions->setEnabledForCall(false);
@@ -5807,8 +5815,10 @@ void AppController::wireExtraPane(ConversationPane *pane)
         return matrix::app_data::scrollPositionsFile(accountRootFor(userId));
     });
     pagination->setContextOpener([this, pane](const QString &eventId,
-                                              qreal restoreOffset) {
-        return m_eventContext->open(pane->roomId(), eventId, restoreOffset);
+                                              qreal restoreOffset,
+                                              const QString &searchQuery) {
+        return m_eventContext->open(pane->roomId(), eventId, restoreOffset,
+                                    searchQuery);
     });
     pagination->setContextCloser([this] { m_eventContext->close(); });
     connect(m_eventContext.get(), &ContextController::restoreFailed,

@@ -1228,14 +1228,16 @@ Item {
         if (mxcKey.length === 0 && (p.url || "").length > 0)
             app.media.openWebUrl(p.url)
     }
-    readonly property string searchHighlight:
-        root.timelineModel && root.timelineModel.searchActive === true
-        ? (root.timelineModel.searchQuery || "") : ""
+    property string navigationSearchHighlight: ""
+    readonly property string searchHighlight: root.navigationSearchHighlight
+        || (root.timelineModel && root.timelineModel.searchActive === true
+            ? (root.timelineModel.searchQuery || "") : "")
     readonly property bool isCurrentSearchHit:
-        root.searchHighlight !== ""
-        && root.timelineModel
-        && (model.eventId || "") !== ""
-        && (model.eventId || "") === root.timelineModel.searchCurrentEventId
+        root.navigationSearchHighlight !== ""
+        || (root.searchHighlight !== ""
+            && root.timelineModel
+            && (model.eventId || "") !== ""
+            && (model.eventId || "") === root.timelineModel.searchCurrentEventId)
 
     function inkLinksForOwnBubble(html) {
         if (!drawsOnOwnBubble || !html || html.length === 0)
@@ -3357,7 +3359,7 @@ Item {
                                 ? fb
                                 : pane.timeline.markDateTimeChips(
                                       app.linkPreviews.linkifiedBody(
-                                          model.body || ""),
+                                          model.body || "", "" + AppTheme.link),
                                       app.settings.clockTimeFormat,
                                       "" + AppTheme.chipInfoFill,
                                       "" + AppTheme.chipInfoInk)

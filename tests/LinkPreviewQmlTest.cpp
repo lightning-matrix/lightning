@@ -8,9 +8,13 @@
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickTextDocument>
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QSignalSpy>
+#include <QTextCharFormat>
+#include <QTextCursor>
+#include <QTextDocument>
 
 #include "ObjectCensus.h"
 #include "app/AppController.h"
@@ -176,6 +180,61 @@ QtObject {
     }
 
 private Q_SLOTS:
+    void plainMessageLinkInkFollowsTheLiveThemeAndOwnBubble()
+    {
+        AppController controller(AppController::MockBackend);
+        controller.settings()->setMessageLayout(0);
+        controller.settings()->setBubbleScope(2);
+        Delegate d;
+        auto fixture = baseFixture(controller);
+        fixture.insert(QStringLiteral("isOwn"), true);
+        QVERIFY(createDelegate(controller, fixture, d));
+
+        auto *theme = d.engine->singletonInstance<QObject *>(
+            QStringLiteral("MatrixClient"), QStringLiteral("AppTheme"));
+        QVERIFY(theme);
+        auto *body = d.root->findChild<QQuickItem *>(QStringLiteral("messageBody"));
+        QVERIFY(body);
+        auto *quickDoc = body->property("textDocument").value<QQuickTextDocument *>();
+        QVERIFY(quickDoc);
+        auto *document = quickDoc->textDocument();
+        QVERIFY(document);
+        const auto linkFormat = [&] {
+            QTextCursor cursor(document);
+            cursor.setPosition(1);
+            return cursor.charFormat();
+        };
+
+        QVERIFY(theme->setProperty("mode", SettingsManager::DarkTheme));
+        const auto dark = theme->property("link").value<QColor>();
+        QTRY_COMPARE(linkFormat().foreground().color(), dark);
+        QVERIFY(theme->setProperty("mode", SettingsManager::LightTheme));
+        const auto light = theme->property("link").value<QColor>();
+        QVERIFY(light != dark);
+        QTRY_COMPARE(linkFormat().foreground().color(), light);
+        QVERIFY(linkFormat().isAnchor());
+        QVERIFY(linkFormat().fontUnderline());
+
+        QVERIFY(theme->setProperty("underlineLinks", true));
+        QCOMPARE(linkFormat().foreground().color(), light);
+        QVERIFY(linkFormat().fontUnderline());
+
+        controller.settings()->setMessageLayout(1);
+        QTRY_VERIFY(d.root->property("drawsOnOwnBubble").toBool());
+        QTRY_COMPARE(linkFormat().foreground().color(),
+                     theme->property("ownBubbleText").value<QColor>());
+        QVERIFY(linkFormat().fontUnderline());
+
+        QObject *linkPreviews = controller.linkPreviews();
+        QString escaped;
+        QVERIFY(QMetaObject::invokeMethod(
+            linkPreviews, "linkifiedBody", Q_RETURN_ARG(QString, escaped),
+            Q_ARG(QString, QStringLiteral("https://example.org")),
+            Q_ARG(QString, QStringLiteral("#123abc\""))));
+        QCOMPARE(escaped, QStringLiteral(
+            "<a href=\"https://example.org\">https://example.org</a>"));
+    }
+
     void aTimestampWithAnExplicitOffsetGetsALocalTimeChip()
     {
         const QDateTime parsed = QDateTime::fromString(

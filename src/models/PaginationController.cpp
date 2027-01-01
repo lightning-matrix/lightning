@@ -339,7 +339,8 @@ void PaginationController::retry()
     request(Reason::Retry);
 }
 
-void PaginationController::jumpToEvent(const QString &eventId)
+void PaginationController::jumpToEvent(const QString &eventId,
+                                       const QString &searchQuery)
 {
     if (eventId.isEmpty() || !m_timelineModel || m_roomId.isEmpty()) {
         failNavigation();
@@ -359,7 +360,7 @@ void PaginationController::jumpToEvent(const QString &eventId)
         return;
     if (m_contextOpener) {
         clearNavigation();
-        if (m_contextOpener(eventId, qQNaN()))
+        if (m_contextOpener(eventId, qQNaN(), searchQuery))
             return;
     }
     walkToEvent(eventId);
@@ -1062,7 +1063,7 @@ bool PaginationController::restoreThroughContext()
     const qreal offset = anchor->pixelOffset;
     const int batches = m_navigationBatches;
     clearNavigation(false);
-    if (!m_contextOpener(eventId, offset)) {
+    if (!m_contextOpener(eventId, offset, {})) {
         m_navigationPurpose = NavigationPurpose::Restore;
         m_navigationEventId = eventId;
         m_navigationBatches = batches;

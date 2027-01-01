@@ -22,6 +22,7 @@ class ContextController : public QObject
     Q_PROPERTY(bool active READ active NOTIFY stateChanged)
     Q_PROPERTY(QString roomId READ roomId NOTIFY stateChanged)
     Q_PROPERTY(QString eventId READ eventId NOTIFY stateChanged)
+    Q_PROPERTY(QString searchQuery READ searchQuery NOTIFY stateChanged)
     Q_PROPERTY(QString failureCategory READ failureCategory NOTIFY stateChanged)
     Q_PROPERTY(TimelineModel *model READ model CONSTANT)
     Q_PROPERTY(bool loadingOlder READ loadingOlder NOTIFY edgesChanged)
@@ -57,6 +58,7 @@ public:
     bool active() const { return m_state != Closed; }
     QString roomId() const { return m_roomId; }
     QString eventId() const { return m_eventId; }
+    QString searchQuery() const { return m_searchQuery; }
     QString failureCategory() const { return m_failureCategory; }
     TimelineModel *model() { return &m_model; }
     bool loadingOlder() const { return m_loadingOlder; }
@@ -74,7 +76,8 @@ public:
     QString accountId() const { return m_accountId; }
 
     bool open(const QString &roomId, const QString &eventId,
-              qreal restoreOffset = qQNaN());
+              qreal restoreOffset = qQNaN(),
+              const QString &searchQuery = QString());
     // Close the view. Safe when closed. Late results from the closed view are
     // ignored by identity and by the backend's generation.
     Q_INVOKABLE void close();
@@ -118,6 +121,7 @@ private:
     State m_state = Closed;
     QString m_roomId;
     QString m_eventId;
+    QString m_searchQuery;
     QString m_failureCategory;
     qreal m_restoreOffset = qQNaN();
     bool m_restoreFilling = false;

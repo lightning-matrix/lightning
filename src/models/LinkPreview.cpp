@@ -194,7 +194,8 @@ bool isSafeExternalUrl(const QUrl &url)
         && url.userInfo().isEmpty();
 }
 
-static QString linkifiedHtml(const QString &body, bool bareWww)
+static QString linkifiedHtml(const QString &body, bool bareWww,
+                             const QString &linkStyle = {})
 {
     static const QRegularExpression webUrl(
         QStringLiteral("\\bhttps?://[^\\s<>]+|\\bmxc://[^\\s<>]+"),
@@ -227,7 +228,8 @@ static QString linkifiedHtml(const QString &body, bool bareWww)
                             && (!bare || url.host().count(QLatin1Char('.')) >= 2));
         if (linkable) {
             out += QStringLiteral("<a href=\"") + target.toHtmlEscaped()
-                + QStringLiteral("\">") + candidate.toHtmlEscaped()
+                + QStringLiteral("\"") + linkStyle + QStringLiteral(">")
+                + candidate.toHtmlEscaped()
                 + QStringLiteral("</a>");
             out += raw.mid(candidate.size()).toHtmlEscaped();
         } else {
@@ -239,9 +241,14 @@ static QString linkifiedHtml(const QString &body, bool bareWww)
     return out.replace(QLatin1Char('\n'), QStringLiteral("<br>"));
 }
 
-QString linkifiedMessageHtml(const QString &body)
+QString linkifiedMessageHtml(const QString &body, const QString &linkColor)
 {
-    return linkifiedHtml(body, false);
+    static const QRegularExpression hexColor(
+        QStringLiteral("\\A#[0-9a-fA-F]{6}\\z"));
+    const QString style = hexColor.match(linkColor).hasMatch()
+        ? QStringLiteral(" style=\"color:") + linkColor.toLower() + QLatin1Char('"')
+        : QString();
+    return linkifiedHtml(body, false, style);
 }
 
 QString linkifiedTopicHtml(const QString &topic)

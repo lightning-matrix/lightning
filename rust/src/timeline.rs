@@ -14158,7 +14158,7 @@ mod tests {
         let expected_blocks = "> > \\<div\\>\n> > **bold**\n\n".repeat(4_000);
         assert!(rewritten.starts_with(&format!("line {breaks} ")));
         assert_eq!(rewritten.matches(r"\<u\>").count(), 60_000);
-        assert_eq!(rewritten.matches(r"\</s\>").count(), 60_000);
+        assert_eq!(rewritten.matches(r"\<\/s\>").count(), 60_000);
         assert_eq!(rewritten.matches("<u>kept</u>").count(), 10_000);
         assert!(rewritten.ends_with(&expected_blocks));
         assert!(started.elapsed() < std::time::Duration::from_secs(8));

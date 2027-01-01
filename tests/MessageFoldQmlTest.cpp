@@ -1,10 +1,14 @@
 #include <QtTest/QtTest>
 
+#include <memory>
+
 #include <QQmlApplicationEngine>
+#include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSignalBlocker>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTimeZone>
@@ -301,6 +305,86 @@ private Q_SLOTS:
             return ok ? body->mapToItem(pane.timeline, QPointF(0, y)).y() : -1;
         };
         QTRY_VERIFY(matchY() > 0 && matchY() < pane.timeline->height());
+    }
+
+    void aGlobalServerSearchHitLandsOnTheMatchedLineInContext()
+    {
+        AppController controller(AppController::MockBackend);
+        Pane pane;
+        QVERIFY(boot(controller, pane));
+
+        const QString query = QStringLiteral("line number 54");
+        const auto all = conversation();
+        const auto &hit = all.at(40);
+        QCOMPARE(hit.eventId, kLong);
+        auto recent = all;
+        recent.removeAt(40);
+        pane.mock->resetTimelineForTest(kRoom, recent, 0);
+        {
+            const QSignalBlocker blocker(pane.mock);
+            pane.mock->resetTimelineForTest(kRoom, all, 0);
+        }
+        QCOMPARE(controller.timeline()->rowForStableId(kLong), -1);
+        pane.mock->setEventContextEnabled(true);
+        pane.mock->setHoldEventContext(true);
+        pane.mock->mockSearchResults = {QVariantMap{
+            {QStringLiteral("roomId"), kRoom},
+            {QStringLiteral("eventId"), kLong},
+            {QStringLiteral("body"), hit.body},
+            {QStringLiteral("sender"), hit.sender},
+            {QStringLiteral("senderDisplayName"), hit.senderDisplayName},
+            {QStringLiteral("timestampMs"), hit.timestamp.toMSecsSinceEpoch()},
+            {QStringLiteral("msgtype"), QStringLiteral("m.text")},
+        }};
+
+        QQmlComponent component(&pane.engine);
+        component.loadFromModule(QStringLiteral("MatrixClient"),
+                                 QStringLiteral("MessageSearchDialog"));
+        QTRY_VERIFY(!component.isLoading());
+        std::unique_ptr<QObject> dialog(component.createWithInitialProperties({
+            {QStringLiteral("parent"), QVariant::fromValue(pane.window.contentItem())},
+        }));
+        QVERIFY2(dialog, qPrintable(component.errorString()));
+        QVERIFY(QMetaObject::invokeMethod(dialog.get(), "openDialog",
+                                          Q_ARG(QVariant, query)));
+        auto *search = controller.messageSearch();
+        search->setSource(QStringLiteral("server"));
+        search->search();
+        QTRY_COMPARE(search->rowCount({}), 1);
+        QVERIFY(QMetaObject::invokeMethod(dialog.get(), "activateResult",
+                                          Q_ARG(QVariant, 0)));
+        auto *context = controller.eventContext();
+        QTRY_COMPARE(context->state(), ContextController::Opening);
+        QTRY_VERIFY(search->query().isEmpty());
+        pane.mock->deliverHeldEventContext();
+        QTRY_COMPARE(context->state(), ContextController::Ready);
+
+        auto *view = part(pane.root, "contextView");
+        QVERIFY(view);
+        auto *list = part(view, "contextList");
+        QVERIFY(list);
+        QTRY_VERIFY(view->property("targetPositioned").toBool());
+        QQuickItem *landed = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex",
+                                          Q_RETURN_ARG(QQuickItem *, landed),
+                                          Q_ARG(int, context->targetRow())));
+        QVERIFY(landed);
+        QVERIFY(landed->property("foldable").toBool());
+        QVERIFY(!landed->property("folded").toBool());
+        auto *body = part(landed, "messageBody");
+        QVERIFY(body);
+        const auto matchY = [&] {
+            QRectF rect;
+            const int position = hit.body.indexOf(query);
+            if (!QMetaObject::invokeMethod(body, "positionToRectangle",
+                                           Q_RETURN_ARG(QRectF, rect),
+                                           Q_ARG(int, position)))
+                return -1.0;
+            return body->mapToItem(list, rect.topLeft()).y();
+        };
+        QTRY_VERIFY(matchY() >= 0 && matchY() < list->height());
+        QVERIFY(body->property("text").toString().contains(
+            QStringLiteral("\">%1</span>").arg(query)));
     }
 
     void aSelectionThatRunsIntoTheHiddenPartOpensIt()

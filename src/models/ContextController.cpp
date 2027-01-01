@@ -89,17 +89,27 @@ bool ContextController::newerPaused() const
 }
 
 bool ContextController::open(const QString &roomId, const QString &eventId,
-                             qreal restoreOffset)
+                             qreal restoreOffset, const QString &searchQuery)
 {
     if (!supported() || roomId.isEmpty() || eventId.isEmpty())
         return false;
     if (m_state != Closed && m_roomId == roomId && m_eventId == eventId
-        && m_state != Failed)
+        && m_state != Failed) {
+        if (m_searchQuery != searchQuery) {
+            m_searchQuery = searchQuery;
+            m_restoreOffset = restoreOffset;
+            m_restoreFilling = !std::isnan(restoreOffset);
+            Q_EMIT stateChanged();
+        }
+        if (m_state == Ready && !searchQuery.isEmpty())
+            Q_EMIT targetLocated(targetRow());
         return true;
+    }
     if (m_state != Closed)
         m_client->closeEventContext();
     m_roomId = roomId;
     m_eventId = eventId;
+    m_searchQuery = searchQuery;
     m_restoreOffset = restoreOffset;
     m_restoreFilling = !std::isnan(restoreOffset);
     m_accountId = m_client->currentUserId();
@@ -124,6 +134,7 @@ void ContextController::close()
         m_client->closeEventContext();
     m_roomId.clear();
     m_eventId.clear();
+    m_searchQuery.clear();
     m_restoreOffset = qQNaN();
     m_restoreFilling = false;
     m_accountId.clear();

@@ -146,10 +146,12 @@ public:
     Q_INVOKABLE void finishViewportFill(bool budgetExhausted);
     Q_INVOKABLE void requestNearTop(bool userInitiated = false);
     Q_INVOKABLE void retry();
-    Q_INVOKABLE void jumpToEvent(const QString &eventId);
+    Q_INVOKABLE void jumpToEvent(const QString &eventId,
+                                 const QString &searchQuery = QString());
     // A NaN offset is a jump (highlighted); a number is a saved-position restore.
     using ContextOpener =
-        std::function<bool(const QString &eventId, qreal restoreOffset)>;
+        std::function<bool(const QString &eventId, qreal restoreOffset,
+                           const QString &searchQuery)>;
     void setContextOpener(ContextOpener opener)
     { m_contextOpener = std::move(opener); }
     void setContextCloser(std::function<void()> closer)

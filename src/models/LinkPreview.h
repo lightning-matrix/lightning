@@ -16,7 +16,7 @@ bool isValidMxcUrl(const QString &url);
 QString firstPreviewCandidateUrl(const QString &body);
 
 QString sanitizedHost(const QString &url);
-QString linkifiedMessageHtml(const QString &body);
+QString linkifiedMessageHtml(const QString &body, const QString &linkColor = {});
 QString linkifiedTopicHtml(const QString &topic);
 bool isSafeExternalUrl(const QUrl &url);
 

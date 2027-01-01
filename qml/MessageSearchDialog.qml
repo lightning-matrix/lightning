@@ -66,9 +66,11 @@ AppDialog {
         var r = app.messageSearch.rowAt(row)
         if (!r.roomId || !r.eventId)
             return
+        var query = app.messageSearch.source === "server"
+            ? app.messageSearch.query.trim() : ""
         app.openRoom(r.roomId)
         var eventId = r.eventId
-        Qt.callLater(function() { app.pagination.jumpToEvent(eventId) })
+        Qt.callLater(function() { app.pagination.jumpToEvent(eventId, query) })
         root.close()
     }
 
