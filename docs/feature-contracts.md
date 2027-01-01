@@ -5014,7 +5014,9 @@ live, and the server answers presence. Research and design: vault note
   LOW: `|` lines do not join in the plain box.
 - HTML typed in the Markdown box is sent as text, as in Element, except
   `<sub>`, `<sup>`, `<del>`, `<s>`, `<u>` (bare, paired and nested properly)
-  and `<br>` / `<br/>` (`kept_html` in `rust/src/timeline.rs`). Known limit:
+  and `<br>` / `<br/>` (`kept_html` in `rust/src/timeline.rs`). A tag that
+  opens a line does not stop Markdown in the lines below it; comments, script,
+  style, pre and textarea stay literal to their end. Known limit:
   the rich box shows these tags as text and sends them as text.
 - Editing a rich-mode send seeds the box with markdown only when the message is
   entirely bold, italic, strike, inline code and http(s) links, with text that

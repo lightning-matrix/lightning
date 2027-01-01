@@ -338,7 +338,8 @@ public:
     Q_INVOKABLE void addAttachment(const QUrl &fileUrl);
     Q_INVOKABLE void addAttachments(const QVariantList &fileUrls);
     Q_INVOKABLE void addDroppedAttachments(const QList<QUrl> &urls,
-                                           const QString &portalKey);
+                                           const QString &portalKey,
+                                           bool fromClipboard = false);
     Q_INVOKABLE bool pasteFromClipboard();
     // Drops the tray and every room's kept tray (account switch, sign-out).
     void discardAllAttachments();

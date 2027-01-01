@@ -437,7 +437,7 @@ void AttachmentQueueModel::setSandboxKindForTesting(const QString &kind)
 
 void AttachmentQueueModel::resolveDroppedUrls(
     const QList<QUrl> &urls, const QString &portalKey, QObject *context,
-    std::function<void(const QList<QUrl> &)> done)
+    std::function<void(const QList<QUrl> &)> done, bool fromClipboard)
 {
     const QString key = portalKeyFrom(portalKey.toUtf8());
     QList<QUrl> normalized;
@@ -466,16 +466,18 @@ void AttachmentQueueModel::resolveDroppedUrls(
     }
     // GTK's key answers once, and Qt hands out the same key for every paste of
     // one Wayland clipboard.
-    static std::pair<QString, QStringList> lastAnswer;
+    static std::pair<QString, QStringList> lastPaste;
     QPointer<QObject> guard(context);
     retrieveFromPortal(
         key,
-        [guard, key, normalized, done](bool ok, QStringList paths) {
-            if (ok && !paths.isEmpty())
-                lastAnswer = {key, paths};
-            else
-                paths = lastAnswer.first == key ? lastAnswer.second : QStringList();
-            ok = !paths.isEmpty();
+        [guard, key, normalized, done, fromClipboard](bool ok, QStringList paths) {
+            ok = ok && !paths.isEmpty();
+            if (fromClipboard && ok) {
+                lastPaste = {key, paths};
+            } else if (fromClipboard && lastPaste.first == key) {
+                paths = lastPaste.second;
+                ok = true;
+            }
             if (!guard)
                 return;
             if (!ok) {

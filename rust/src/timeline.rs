@@ -11131,15 +11131,67 @@ pub(crate) fn mention_plain_body(markdown: &str) -> String {
     out
 }
 
+type MarkdownEvent<'a> = (pulldown_cmark::Event<'a>, std::ops::Range<usize>);
+
+// The options ruma parses with.
+fn markdown_events(text: &str) -> Vec<MarkdownEvent<'_>> {
+    use pulldown_cmark::{Options, Parser};
+    let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
+    Parser::new_ext(text, options).into_offset_iter().collect()
+}
+
+fn is_break(tag: &str) -> bool {
+    matches!(tag, "<br>" | "<br/>")
+}
+
+/// Puts `mark` before each tag that opens a line of an HTML block, so that the
+/// block reads as Markdown. None when there is nothing to mark.
+fn mark_html_lines(text: &str, mark: char) -> Option<String> {
+    use pulldown_cmark::{Event, Tag};
+    let literal = |block: &str| {
+        let block = block.trim();
+        let name: String = block
+            .chars()
+            .skip(1)
+            .take_while(char::is_ascii_alphanumeric)
+            .collect::<String>()
+            .to_ascii_lowercase();
+        is_break(block)
+            || block.starts_with("<!")
+            || block.starts_with("<?")
+            || matches!(name.as_str(), "script" | "pre" | "style" | "textarea")
+    };
+    let mut out = String::new();
+    let mut copied = 0usize;
+    let mut markable = false;
+    for (event, range) in markdown_events(text) {
+        let source = &text[range.start..range.end];
+        match event {
+            Event::Start(Tag::HtmlBlock) => markable = !literal(source),
+            Event::Html(_) if markable && source.trim_start().starts_with('<') => {
+                let at = range.end - source.trim_start().len();
+                out.push_str(&text[copied..at]);
+                out.push(mark);
+                copied = at;
+            }
+            _ => {}
+        }
+    }
+    if out.is_empty() {
+        return None;
+    }
+    out.push_str(&text[copied..]);
+    Some(out)
+}
+
 /// Where the typed tags start that keep their meaning. Element's list: no
 /// attributes, and a pair only when both halves are there and nest.
 fn kept_html(
     markdown: &str,
-    events: &[(pulldown_cmark::Event<'_>, std::ops::Range<usize>)],
+    events: &[MarkdownEvent<'_>],
 ) -> std::collections::HashSet<usize> {
     use pulldown_cmark::{Event, Tag};
     const PAIRED: [&str; 5] = ["sub", "sup", "del", "s", "u"];
-    let is_break = |tag: &str| matches!(tag, "<br>" | "<br/>");
     let mut kept = std::collections::HashSet::new();
     let mut open: Vec<Vec<(&str, usize)>> = vec![Vec::new()];
     for (event, range) in events {
@@ -11179,45 +11231,81 @@ fn kept_html(
 
 /// Markdown in which typed HTML reads as text, but for what `kept_html` keeps.
 fn with_literal_html(markdown: &str) -> std::borrow::Cow<'_, str> {
-    use pulldown_cmark::{Event, Options, Parser};
-    let mut out = String::new();
-    let mut copied = 0usize;
-    if markdown.contains('<') {
-        // The options ruma parses with.
-        let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
-        let events: Vec<_> = Parser::new_ext(markdown, options).into_offset_iter().collect();
-        let kept = kept_html(markdown, &events);
-        for (event, range) in events {
-            let block = matches!(event, Event::Html(_));
-            if !(block || matches!(event, Event::InlineHtml(_)))
-                || range.start < copied
-                || kept.contains(&range.start)
-            {
-                continue;
-            }
-            out.push_str(&markdown[copied..range.start]);
-            let mut indent = block;
-            for c in markdown[range.start..range.end].chars() {
-                indent &= matches!(c, ' ' | '\t');
-                match c {
-                    // Four plain spaces after a blank line would open a code block.
-                    ' ' if indent => out.push('\u{a0}'),
-                    '\t' if indent => out.push_str("\u{a0}\u{a0}\u{a0}\u{a0}"),
-                    _ => {
-                        if c.is_ascii_punctuation() {
-                            out.push('\\');
-                        }
-                        out.push(c);
-                    }
-                }
-            }
-            copied = range.end;
-        }
-    }
-    if copied == 0 {
+    use pulldown_cmark::{Event, Tag, TagEnd};
+    if !markdown.contains('<') {
         return markdown.into();
     }
-    out.push_str(&markdown[copied..]);
+    let mark = ('\u{e000}'..='\u{f8ff}')
+        .find(|c| !markdown.contains(*c))
+        .unwrap_or('\u{e000}');
+    let mut text = markdown.to_owned();
+    // Once more for each container a marked line turns out to open.
+    for _ in 0..8 {
+        let Some(marked) = mark_html_lines(&text, mark) else { break };
+        text = marked;
+    }
+    let events = markdown_events(&text);
+    let kept = kept_html(&text, &events);
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0usize;
+    let mut in_code = false;
+    for (event, range) in &events {
+        let marked = text[..range.start].ends_with(mark);
+        let block = match event {
+            Event::Start(Tag::CodeBlock(_)) => {
+                in_code = true;
+                continue;
+            }
+            Event::End(TagEnd::CodeBlock) => {
+                in_code = false;
+                continue;
+            }
+            // An unfinished tag ("<div") would open the block again.
+            Event::Text(_) if marked && !in_code && text[range.start..].starts_with('<') => {
+                out.push_str(&text[copied..range.start]);
+                out.push('\\');
+                copied = range.start;
+                continue;
+            }
+            Event::Html(_) => true,
+            Event::InlineHtml(_) => false,
+            _ => continue,
+        };
+        if range.start < copied {
+            continue;
+        }
+        if kept.contains(&range.start) {
+            let rest = text[range.end..].lines().next().unwrap_or_default();
+            if marked && rest.trim().is_empty() {
+                // Alone on its line it would open the block again.
+                out.push_str(&text[copied..range.end]);
+                out.push_str("&#32;");
+                copied = range.end;
+            }
+            continue;
+        }
+        out.push_str(&text[copied..range.start]);
+        let mut indent = block;
+        for c in text[range.start..range.end].chars() {
+            indent &= matches!(c, ' ' | '\t');
+            match c {
+                // Four plain spaces after a blank line would open a code block.
+                ' ' if indent => out.push('\u{a0}'),
+                '\t' if indent => out.push_str("\u{a0}\u{a0}\u{a0}\u{a0}"),
+                _ => {
+                    if c.is_ascii_punctuation() {
+                        out.push('\\');
+                    }
+                    out.push(c);
+                }
+            }
+        }
+        copied = range.end;
+    }
+    out.push_str(&text[copied..]);
+    if text.len() != markdown.len() {
+        out.retain(|c| c != mark);
+    }
     out.into()
 }
 
@@ -14076,6 +14164,25 @@ mod tests {
         assert_eq!(sent("`<u>x</u>`"), "<code>&lt;u&gt;x&lt;/u&gt;</code>");
         let styled = sent("<u class=\"a\">x</u>");
         assert!(styled.starts_with("&lt;u class=") && styled.ends_with("x&lt;/u&gt;"), "{styled}");
+        let after_break = sent("<br>\n**bold**");
+        assert!(after_break.starts_with("<br>"), "{after_break}");
+        assert!(after_break.ends_with("<strong>bold</strong>"), "{after_break}");
+        assert_eq!(
+            sent("<div>\n**b**\n</div>"),
+            "&lt;div&gt;<br>\n<strong>b</strong><br>\n&lt;/div&gt;"
+        );
+        assert_eq!(sent("<div\n**b**"), "&lt;div<br>\n<strong>b</strong>");
+        let pair = sent("<u>\n**x**\n</u>");
+        assert!(pair.starts_with("<u>") && pair.contains("<strong>x</strong>"), "{pair}");
+        assert!(pair.contains("</u>") && !pair.contains("&lt;"), "{pair}");
+        for nested in ["<div>\n- <br>\n  **b**", "- <p>\n  **b**", "> <p>\n> **b**",
+                       "<br>\n- **b**", "<div>\n<p>\n**b**"] {
+            let html = sent(nested);
+            assert!(html.contains("<strong>b</strong>"), "{nested:?}: {html}");
+            assert!(!html.contains("&lt;br") && !html.contains("&#32;"), "{html}");
+        }
+        let fenced = sent("<div>\n```\n<b>\n<br>\n```");
+        assert!(fenced.contains("<code>&lt;b&gt;\n&lt;br&gt;\n</code>"), "{fenced}");
         assert_eq!(sent("a --- b"), "");
         assert_eq!(sent("1 < 2"), "");
         assert!(sent("<https://example.org>").contains("href=\"https://example.org\""));

@@ -226,7 +226,8 @@ public:
     static void setSandboxKindForTesting(const QString &kind);
     static void resolveDroppedUrls(
         const QList<QUrl> &urls, const QString &portalKey, QObject *context,
-        std::function<void(const QList<QUrl> &resolved)> done);
+        std::function<void(const QList<QUrl> &resolved)> done,
+        bool fromClipboard = false);
 
     QString addImageData(const QByteArray &bytes, const QString &mime,
                          int width, int height, bool deferCapture = false);
