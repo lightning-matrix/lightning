@@ -112,7 +112,8 @@ effect: `onModelReset` now closes the row-anchored surfaces on EVERY
 reset, including the same-room recovery reload. **A SECOND CALLER, from
 C++ only** (`AppController::onIdleLiveTrimTimeout`, contract-pinned in
 `ElementParityContractTest`): more than the threshold of rows, reader at the
-live edge, no input for two minutes, window NOT active (or hidden), no
+live edge, no input for 15 minutes (two until 2027-01-01: a short trip to
+another window reloaded the room), window NOT active (or hidden), no
 account switch, and nothing a reset would destroy (`idleTrimBlocked` from
 the pane: a transient interaction such as the image viewer, audible media,
 the event-context view, forward selection, an expanded state group; plus any

@@ -1320,7 +1320,7 @@ public:
     }
     Q_INVOKABLE int historyTrimRowThreshold() const { return 400; }
 
-    static constexpr qint64 kIdleLiveTrimQuietMs = 2 * 60 * 1000;
+    static constexpr qint64 kIdleLiveTrimQuietMs = 15 * 60 * 1000;
     static bool idleLiveTrimDue(bool followingLatest, qint64 msSinceInput,
                                 bool windowActive, bool blocked,
                                 bool accountSwitching)
