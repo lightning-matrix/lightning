@@ -157,6 +157,20 @@ private Q_SLOTS:
         QCOMPARE(s.labsConcurrentAccountsWarmSlot(), false);
     }
 
+    void removingMessagesLaterStaysOnAfterARestart()
+    {
+        SettingsManager s;
+        QCOMPARE(s.labsMessageExpiry(), false);
+        QSettings raw;
+        raw.setValue(QStringLiteral("labs/messageExpiry"), QStringLiteral("garbage"));
+        QCOMPARE(s.labsMessageExpiry(), false);
+        // An ini file gives a stored true back as text.
+        raw.setValue(QStringLiteral("labs/messageExpiry"), QStringLiteral("true"));
+        QCOMPARE(s.labsMessageExpiry(), true);
+        s.setLabsMessageExpiry(false);
+        QCOMPARE(s.labsMessageExpiry(), false);
+    }
+
     void theSwitchesNotifyOnlyOnARealChange()
     {
         SettingsManager s;

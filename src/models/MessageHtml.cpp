@@ -1288,13 +1288,19 @@ QString MessageHtml::sanitize(
                 } else {
                     out += QStringLiteral("<ol>");
                 }
-            } else if (!mentionStyle.codeBackground.isEmpty()
+            } else if ((!mentionStyle.codeBackground.isEmpty()
+                        || !mentionStyle.codeFont.isEmpty())
                        && (name == QLatin1String("code")
                            || name == QLatin1String("pre"))) {
-                out += QStringLiteral("<") + name
-                    + QStringLiteral(" style=\"background-color:")
-                    + mentionStyle.codeBackground.toHtmlEscaped()
-                    + QStringLiteral("\">");
+                QStringList styles;
+                if (!mentionStyle.codeBackground.isEmpty())
+                    styles << QStringLiteral("background-color:")
+                            + mentionStyle.codeBackground.toHtmlEscaped();
+                if (!mentionStyle.codeFont.isEmpty())
+                    styles << QStringLiteral("font-family:'%1'")
+                                  .arg(mentionStyle.codeFont.toHtmlEscaped());
+                out += QStringLiteral("<") + name + QStringLiteral(" style=\"")
+                    + styles.join(QLatin1Char(';')) + QStringLiteral("\">");
             } else if (name == QLatin1String("blockquote")) {
                 // Quick's text paints no border, so QuoteBars draws the bar
                 // from the table's border-color; an empty bar cell would add

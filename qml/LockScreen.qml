@@ -65,6 +65,11 @@ Item {
         if (visible)
             Qt.callLater(resetPage)
     }
+    // Keys that reach the page itself are meant for its field.
+    onActiveFocusChanged: {
+        if (activeFocus && visible)
+            (forgotMode ? resetConfirmField : passcodeField).forceActiveFocus()
+    }
     Component.onCompleted: {
         if (visible)
             Qt.callLater(resetPage)

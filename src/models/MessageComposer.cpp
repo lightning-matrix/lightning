@@ -677,8 +677,6 @@ void MessageComposer::deliverPaste(const PendingPastes::Paste &paste)
     if (!m_client || m_client->currentUserId() != paste.userId)
         return;
     const bool elsewhere = paste.trayKey != draftKey();
-    if (elsewhere && !paste.sendRequested)
-        return;
     if (paste.bytes.isEmpty()) {
         Q_EMIT attachmentRejected(tr("The clipboard image could not be read."));
         return;
@@ -690,7 +688,7 @@ void MessageComposer::deliverPaste(const PendingPastes::Paste &paste)
         Q_EMIT attachmentRejected(reason);
         return;
     }
-    if (!paste.sendRequested)
+    if (!elsewhere && !paste.sendRequested)
         return;
     const int row = static_cast<int>(m_attachments->entries().size()) - 1;
     const auto fill = [&](AttachmentQueueModel::Entry &entry) {
@@ -709,12 +707,14 @@ void MessageComposer::deliverPaste(const PendingPastes::Paste &paste)
         pumpAttachments();
         return;
     }
-    // Sent before the user left that room, so it still goes there. It leaves
-    // this tray before it is marked for sending, or it could go out here.
+    // It belongs to the room it was pasted in, and leaves this tray before it
+    // is marked for sending, or it could go out here.
     AttachmentQueueModel::Entry taken = m_attachments->takeAt(row);
     auto &parked = m_parkedAttachments[paste.trayKey];
     parked.append(std::move(taken));
     m_parkedRooms.insert(paste.trayKey, paste.roomId);
+    if (!paste.sendRequested)
+        return;
     fill(parked.last());
     pumpParked(paste.trayKey);
 }

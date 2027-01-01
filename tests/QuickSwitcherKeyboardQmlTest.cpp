@@ -14,8 +14,10 @@
 #include <QTemporaryDir>
 
 #include "app/AppController.h"
+#include "app/PaneManager.h"
 #include "app/SettingsManager.h"
 #include "app/ShortcutRegistry.h"
+#include "app/WorkspaceController.h"
 #include "auth/AccountManager.h"
 #include "matrix/MockMatrixClient.h"
 #include "models/QuickSwitcherModel.h"
@@ -257,6 +259,36 @@ private slots:
         QTest::keyClick(m_window, Qt::Key(Qt::Key_1 + row), Qt::ControlModifier);
         QTRY_VERIFY(!switcher()->property("visible").toBool());
         QCOMPARE(m_controller->currentRoomId(), target);
+    }
+
+    void ctrlEnterOpensTheRoomInASecondPane()
+    {
+        QVERIFY(!m_controller->settings()->roomTabsEnabled());
+        QCOMPARE(m_controller->panes()->rowCount(), 1);
+        const QString before = m_controller->currentRoomId();
+        const auto restore = qScopeGuard([&] {
+            if (m_controller->panes()->rowCount() > 1)
+                m_controller->workspaces()->closePane(m_controller->panes()->focusedPaneId());
+        });
+        QMetaObject::invokeMethod(m_root, "openSwitcher");
+        QTRY_VERIFY(switcher()->property("opened").toBool());
+        QTRY_VERIFY(resultList()->property("count").toInt() > 2);
+        int row = -1;
+        for (int i = 0; i < m_controller->quickSwitcher()->rowCount(); ++i) {
+            const QVariantMap result = m_controller->quickSwitcher()->resultAt(i);
+            const QString id = result.value(QStringLiteral("roomId")).toString();
+            if (!id.isEmpty() && id != before
+                && !result.value(QStringLiteral("isSpace")).toBool()
+                && result.value(QStringLiteral("link")).toString().isEmpty()) {
+                row = i;
+                break;
+            }
+        }
+        QVERIFY(row >= 0);
+        resultList()->setProperty("currentIndex", row);
+        QTest::keyClick(m_window, Qt::Key_Return, Qt::ControlModifier);
+        QTRY_VERIFY(!switcher()->property("visible").toBool());
+        QTRY_COMPARE(m_controller->panes()->rowCount(), 2);
     }
 
     void sharedDialogBindingsFocusTheQueryAndActivateTheCurrentCommand()

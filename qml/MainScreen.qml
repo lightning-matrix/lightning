@@ -747,34 +747,40 @@ Item {
         var soft = "" + AppTheme.accentSoft
         var code = "" + AppTheme.codeBlock
         var linkInk = "" + AppTheme.link
-        if (app.timeline && app.timeline.setMentionStyle)
-            app.timeline.setMentionStyle(accent, soft, code, linkInk,
-                                         AppTheme.underlineLinks)
-        if (app.thread && app.thread.model && app.thread.model.setMentionStyle)
-            app.thread.model.setMentionStyle(accent, soft, code, linkInk,
-                                             AppTheme.underlineLinks)
-        if (app.eventContext && app.eventContext.model
-                && app.eventContext.model.setMentionStyle)
-            app.eventContext.model.setMentionStyle(accent, soft, code, linkInk,
-                                                   AppTheme.underlineLinks)
         var bar = "" + AppTheme.borderStrong
         var ink = "" + AppTheme.textSecondary
-        if (app.timeline && app.timeline.setQuoteStyle)
-            app.timeline.setQuoteStyle(bar, ink)
-        if (app.thread && app.thread.model && app.thread.model.setQuoteStyle)
-            app.thread.model.setQuoteStyle(bar, ink)
         // A text-grade ink, so a hidden spoiler reads as a solid bar.
         var spoiler = "" + AppTheme.textMuted
-        if (app.timeline && app.timeline.setSpoilerStyle)
-            app.timeline.setSpoilerStyle(spoiler)
-        if (app.thread && app.thread.model && app.thread.model.setSpoilerStyle)
-            app.thread.model.setSpoilerStyle(spoiler)
-        if (app.eventContext && app.eventContext.model
-                && app.eventContext.model.setQuoteStyle)
-            app.eventContext.model.setQuoteStyle(bar, ink)
-        if (app.eventContext && app.eventContext.model
-                && app.eventContext.model.setSpoilerStyle)
-            app.eventContext.model.setSpoilerStyle(spoiler)
+        var models = [app.timeline, app.thread ? app.thread.model : null,
+                      app.eventContext ? app.eventContext.model : null]
+        for (var p = 0; p < paneStyles.count; ++p) {
+            var pane = paneStyles.objectAt(p) ? paneStyles.objectAt(p).pane : null
+            if (pane)
+                models.push(pane.timeline, pane.thread ? pane.thread.model : null)
+        }
+        for (var i = 0; i < models.length; ++i) {
+            var model = models[i]
+            if (!model)
+                continue
+            if (model.setMentionStyle)
+                model.setMentionStyle(accent, soft, code, linkInk,
+                                      AppTheme.underlineLinks)
+            if (model.setQuoteStyle)
+                model.setQuoteStyle(bar, ink)
+            if (model.setSpoilerStyle)
+                model.setSpoilerStyle(spoiler)
+            if (model.setCodeFont)
+                model.setCodeFont(AppTheme.monoFont)
+        }
+    }
+    // Every open pane has message lists of its own.
+    Instantiator {
+        id: paneStyles
+        model: app.panes || null
+        delegate: QtObject {
+            required property var pane
+        }
+        onObjectAdded: shellRoot._pushMentionStyle()
     }
     Component.onCompleted: {
         applyDirection()
@@ -795,6 +801,7 @@ Item {
         function onBorderStrongChanged() { _pushMentionStyle() }
         function onTextSecondaryChanged() { _pushMentionStyle() }
         function onTextMutedChanged() { _pushMentionStyle() }
+        function onMonoFontChanged() { _pushMentionStyle() }
         function onUnderlineLinksChanged() { _pushMentionStyle() }
     }
 

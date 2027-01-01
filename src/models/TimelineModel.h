@@ -439,6 +439,7 @@ public:
 
     Q_INVOKABLE void setQuoteStyle(const QString &bar, const QString &ink);
     Q_INVOKABLE void setSpoilerStyle(const QString &cover);
+    Q_INVOKABLE void setCodeFont(const QString &family);
 
     Q_INVOKABLE QString markRoomMention(const QString &safeHtml,
                                         const QString &fill,
@@ -693,6 +694,7 @@ private:
     QString m_quoteBarColor;
     QString m_quoteInkColor;
     QString m_spoilerCoverColor;
+    QString m_codeFont;
 
     bool m_showRoomActivity = true;
     bool m_showMembershipEvents = true;

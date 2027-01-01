@@ -1527,6 +1527,12 @@ private Q_SLOTS:
                                 "style=\"text-decoration:none\">"
                                 "<code style=\"background-color:#203040\">"
                                 "x</code></a>"));
+        MessageHtml::MentionStyle mono;
+        mono.codeFont = QStringLiteral("JetBrains Mono");
+        const QString code = MessageHtml::sanitize(
+            QStringLiteral("<code>x 12</code>"), nullptr, QString(), mono);
+        QCOMPARE(code, QStringLiteral(
+                     "<code style=\"font-family:'JetBrains Mono'\">x 12</code>"));
         // An empty run has no text to copy.
         QVERIFY(!mark(QStringLiteral("a<code></code>b"))
                      .contains(QStringLiteral("copycode:")));

@@ -124,6 +124,7 @@ FocusScope {
         ListView {
             id: list
             objectName: "readerModeList"
+            SmoothWheelArea {}
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true

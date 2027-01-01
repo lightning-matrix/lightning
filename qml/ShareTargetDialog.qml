@@ -77,6 +77,7 @@ AppDialog {
         ListView {
             id: targetList
             objectName: "shareTargetRoomList"
+            SmoothWheelArea {}
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: root.ready

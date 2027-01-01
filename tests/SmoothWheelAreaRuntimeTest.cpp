@@ -349,6 +349,57 @@ Flickable {
                                  2000);
     }
 
+    void aRowListMovesByRowsHoweverFinelyTheWheelReports()
+    {
+        QQmlEngine engine;
+        SettingsManager settings;
+        settings.setSmoothScrolling(false);
+        TimelineScrollController scroll;
+        AppStub app(&settings, &scroll);
+        engine.rootContext()->setContextProperty(QStringLiteral("app"), &app);
+
+        QQmlComponent component(&engine);
+        component.setData(R"(
+import QtQuick
+import MatrixClient
+ListView {
+    width: 200; height: 600
+    model: 200
+    delegate: Item { width: 200; height: 50 }
+    SmoothWheelArea { byRow: true }
+}
+)", QUrl(QStringLiteral("qrc:/inlineRows.qml")));
+        QVERIFY2(component.errors().isEmpty(),
+                 qPrintable(component.errorString()));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY(root != nullptr);
+        auto *view = qobject_cast<QQuickItem *>(root.get());
+        QVERIFY(view != nullptr);
+        QQuickWindow window;
+        window.resize(200, 600);
+        view->setParentItem(window.contentItem());
+        window.show();
+        QCoreApplication::processEvents();
+
+        const QPointF pos(100.0, 50.0);
+        const auto turn = [&](int angle, int times) {
+            const qreal from = root->property("contentY").toReal();
+            for (int i = 0; i < times; ++i) {
+                QWheelEvent step(pos, window.mapToGlobal(pos.toPoint()),
+                                 QPoint(0, 0), QPoint(0, angle), Qt::NoButton,
+                                 Qt::NoModifier, Qt::NoScrollPhase, false);
+                QCoreApplication::sendEvent(&window, &step);
+            }
+            return root->property("contentY").toReal() - from;
+        };
+        QCOMPARE(turn(-120, 1), 150.0);
+        QCOMPARE(turn(-15, 8), 150.0);
+        scroll.setWheelSpeed(TimelineScrollController::VeryFast);
+        QCOMPARE(turn(-120, 1), 250.0);
+        scroll.setWheelSpeed(TimelineScrollController::Standard);
+        QCOMPARE(turn(-120, 1), 100.0);
+    }
+
     void aVerticalWheelEventScrollsAHorizontalStrip()
     {
         QQmlEngine engine;

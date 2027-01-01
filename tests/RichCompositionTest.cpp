@@ -829,6 +829,27 @@ private Q_SLOTS:
         }
     }
 
+    void aTypedTagOpensForEditingAsTyped_data()
+    {
+        QTest::addColumn<QString>("body");
+        QTest::addColumn<QString>("html");
+        QTest::newRow("shown") << QStringLiteral("use <div> and **bold**")
+            << QStringLiteral("use &lt;div&gt; and <strong>bold</strong>");
+        QTest::newRow("kept") << QStringLiteral("<u>x</u> H<sub>2</sub>O <del>y</del>")
+            << QStringLiteral("<u>x</u> H<sub>2</sub>O <del>y</del>");
+        QTest::newRow("break") << QStringLiteral("a<br>b") << QStringLiteral("a<br>b");
+        QTest::newRow("alone") << QStringLiteral("a <u> b") << QStringLiteral("a &lt;u&gt; b");
+        QTest::newRow("both") << QStringLiteral("<u>x</u> <b>y</b> `<s>`")
+            << QStringLiteral("<u>x</u> &lt;b&gt;y&lt;/b&gt; <code>&lt;s&gt;</code>");
+    }
+    void aTypedTagOpensForEditingAsTyped()
+    {
+        QFETCH(QString, body);
+        QFETCH(QString, html);
+        QList<mention::MentionRef> refs;
+        QCOMPARE(RichComposition::editSeed(body, html, &refs), body);
+    }
+
     void aBodyThatIsItsOwnMarkdownStaysTheSeed()
     {
         QVERIFY(RichComposition::markdownFromSanitizedHtml(

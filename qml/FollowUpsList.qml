@@ -8,6 +8,7 @@ import MatrixClient
 ListView {
     id: list
     objectName: "followUpsList"
+    SmoothWheelArea {}
 
     property var followUps: typeof app !== "undefined" ? app.followUps : null
     property var activity: null

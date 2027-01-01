@@ -548,6 +548,15 @@ bool looksLikeAttachmentFileName(TimelineEvent::Type type, const QString &body)
     return type == TimelineEvent::File && looksLikeFileName(body);
 }
 
+QString attachmentFileName(const TimelineEvent &e)
+{
+    const QString name = e.mediaFilename.trimmed();
+    if (!name.isEmpty() || !e.formattedBody.isEmpty())
+        return name;
+    const QString body = e.body.trimmed();
+    return looksLikeAttachmentFileName(e.type, body) ? body : QString();
+}
+
 QString stripPlainReplyFallback(const QString &body)
 {
     if (!(body.startsWith(QLatin1String("> <@"))
@@ -2443,7 +2452,7 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
                                       m_mentionLinkColor,
                                       m_codeBackgroundColor, m_underlineMentions,
                                   m_quoteBarColor, m_quoteInkColor,
-                                  m_spoilerCoverColor},
+                                  m_spoilerCoverColor, m_codeFont},
             m_spoilersRevealed.contains(e.eventId));
         if (!e.eventId.isEmpty()) {
             m_sanitizedHtmlCache.insert(e.eventId, sanitized);
@@ -2481,7 +2490,7 @@ QVariant TimelineModel::data(const QModelIndex &index, int role) const
                                       m_mentionLinkColor,
                                       m_codeBackgroundColor, m_underlineMentions,
                                   m_quoteBarColor, m_quoteInkColor,
-                                  m_spoilerCoverColor},
+                                  m_spoilerCoverColor, m_codeFont},
             m_spoilersRevealed.contains(e.eventId));
         QVariantList out;
         bool hasCodeBlock = false;
@@ -3099,7 +3108,7 @@ void TimelineModel::appendMediaEntryMaps(const TimelineEvent &e, int raw,
     entry.insert(QStringLiteral("row"), raw);
     entry.insert(QStringLiteral("roomId"), e.roomId);
     entry.insert(QStringLiteral("mediaKey"), e.mediaKey);
-    entry.insert(QStringLiteral("filename"), e.mediaFilename);
+    entry.insert(QStringLiteral("filename"), attachmentFileName(e));
     entry.insert(QStringLiteral("kind"),
                  image ? QStringLiteral("image")
                      : e.type == TimelineEvent::Video ? QStringLiteral("video")
@@ -3299,6 +3308,22 @@ void TimelineModel::setSpoilerStyle(const QString &cover)
     if (next == m_spoilerCoverColor)
         return;
     m_spoilerCoverColor = next;
+    clearRenderedHtml();
+    const int exposed = rowCount();
+    if (exposed > 0)
+        Q_EMIT dataChanged(index(0), index(exposed - 1),
+                           {FormattedBodyRole, MessageSegmentsRole});
+}
+
+void TimelineModel::setCodeFont(const QString &family)
+{
+    // The name enters a style attribute: one that could end the value is refused.
+    static const QRegularExpression unsafe(QStringLiteral("[^\\w .+-]"),
+                                           QRegularExpression::UseUnicodePropertiesOption);
+    const QString next = family.contains(unsafe) ? QString() : family.trimmed();
+    if (next == m_codeFont)
+        return;
+    m_codeFont = next;
     clearRenderedHtml();
     const int exposed = rowCount();
     if (exposed > 0)
@@ -4925,7 +4950,7 @@ QString TimelineModel::sanitizedHtmlForEvent(const QString &eventId) const
         MessageHtml::MentionStyle{m_mentionAccentColor, m_mentionLinkColor,
                                   m_codeBackgroundColor, m_underlineMentions,
                                   m_quoteBarColor, m_quoteInkColor,
-                                  m_spoilerCoverColor},
+                                  m_spoilerCoverColor, m_codeFont},
 true);
 }
 
@@ -5345,7 +5370,7 @@ QString TimelineModel::renderHtml(const QString &html) const
         MessageHtml::MentionStyle{m_mentionAccentColor, m_mentionLinkColor,
                                   m_codeBackgroundColor, m_underlineMentions,
                                   m_quoteBarColor, m_quoteInkColor,
-                                  m_spoilerCoverColor},
+                                  m_spoilerCoverColor, m_codeFont},
         false);
     return MessageHtml::resolveInlineImages(
         MessageHtml::markInlineCodeCopies(sanitized),
@@ -5364,5 +5389,5 @@ QString TimelineModel::sanitizeHtml(const QString &html) const
         MessageHtml::MentionStyle{m_mentionAccentColor, m_mentionLinkColor,
                                   m_codeBackgroundColor, m_underlineMentions,
                                   m_quoteBarColor, m_quoteInkColor,
-                                  m_spoilerCoverColor});
+                                  m_spoilerCoverColor, m_codeFont});
 }

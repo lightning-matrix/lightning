@@ -245,7 +245,7 @@ Rectangle {
             var seq = app.shortcuts.sequenceFor("timeline.jumpToLatestAndCompose")
             return seq === "" ? [] : [seq]
         }
-        enabled: !app.appLock.locked && root.composerShortcutAvailable
+        enabled: root.isFocusedPane && !app.appLock.locked && root.composerShortcutAvailable
                  && !root.focusInOverlay
         onActivated: root.jumpToLatestAndCompose()
     }
@@ -256,7 +256,7 @@ Rectangle {
             var seq = app.shortcuts.sequenceFor("timeline.readerMode")
             return seq === "" ? [] : [seq]
         }
-        enabled: !app.appLock.locked && app.currentScreen === 1
+        enabled: root.isFocusedPane && !app.appLock.locked && app.currentScreen === 1
                  && pane.roomId !== "" && !root.focusInOverlay
         onActivated: root.openReaderMode()
     }
@@ -998,7 +998,7 @@ Rectangle {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("room.find")]
         }
-        enabled: !app.appLock.locked && pane.roomId !== ""
+        enabled: root.isFocusedPane && !app.appLock.locked && pane.roomId !== ""
         onActivated: root.openFind()
     }
     Shortcut {
@@ -1006,7 +1006,7 @@ Rectangle {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("room.findNext")]
         }
-        enabled: !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
+        enabled: root.isFocusedPane && !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
                  && pane.timeline.searchActive
         onActivated: { if (!root.findHistoryMode) root.stepFind(true) }
     }
@@ -1015,7 +1015,7 @@ Rectangle {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("room.findPrevious")]
         }
-        enabled: !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
+        enabled: root.isFocusedPane && !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
                  && pane.timeline.searchActive
         onActivated: { if (!root.findHistoryMode) root.stepFind(false) }
     }
@@ -1024,7 +1024,7 @@ Rectangle {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("room.togglePeople")]
         }
-        enabled: !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
+        enabled: root.isFocusedPane && !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
         onActivated: root.toggleMemberPanel()
     }
     Shortcut {
@@ -1032,7 +1032,7 @@ Rectangle {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("room.togglePinned")]
         }
-        enabled: !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
+        enabled: root.isFocusedPane && !app.appLock.locked && app.currentScreen === 1 && pane.roomId !== ""
         onActivated: root.togglePinnedPanel()
     }
     Connections {

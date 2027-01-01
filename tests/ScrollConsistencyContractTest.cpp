@@ -218,6 +218,31 @@ private Q_SLOTS:
         QCOMPARE(browser.count(QStringLiteral("SmoothWheelArea {")), 2);
     }
 
+    void longListsUseSmoothWheelArea()
+    {
+        const QList<std::pair<QString, QString>> lists = {
+            { QStringLiteral("RoomListClassicPresenter.qml"), QStringLiteral("roomListView") },
+            { QStringLiteral("RoomListCompactPresenter.qml"), QStringLiteral("compactClassicList") },
+            { QStringLiteral("RoomListCompactPresenter.qml"), QStringLiteral("compactChannelsList") },
+            { QStringLiteral("RoomChannelsPresenter.qml"), QStringLiteral("channelList") },
+            { QStringLiteral("SpacesRail.qml"), QStringLiteral("spacesRailList") },
+            { QStringLiteral("QuickSwitcher.qml"), QStringLiteral("quickSwitcherList") },
+            { QStringLiteral("ForwardMessageDialog.qml"), QStringLiteral("forwardTargetRoomList") },
+            { QStringLiteral("ThreadPanel.qml"), QStringLiteral("threadListView") },
+            { QStringLiteral("ActivityCenterPanel.qml"), QStringLiteral("activityList") },
+            { QStringLiteral("SearchPanel.qml"), QStringLiteral("roomSearchResultsList") },
+            { QStringLiteral("SavedMessagesPanel.qml"), QStringLiteral("savedMessagesList") },
+        };
+        for (const auto &[file, name] : lists) {
+            const QString block = blockContaining(
+                read(file), QStringLiteral("ListView {"),
+                QStringLiteral("objectName: \"%1\"").arg(name));
+            QVERIFY2(!block.isEmpty(), qPrintable(name));
+            QVERIFY2(block.contains(QStringLiteral("SmoothWheelArea {")),
+                     qPrintable(name));
+        }
+    }
+
     void messageComposerBarInputSkipsSmoothWheelAreaByDesign()
     {
         const QString src = read(QStringLiteral("MessageComposerBar.qml"));

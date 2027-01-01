@@ -4068,6 +4068,45 @@ private Q_SLOTS:
                      .toUrl().toLocalFile(), readable);
     }
 
+    void aKeyThatAnswersOnceStillPastesInTheNextRoom()
+    {
+        const auto reset = qScopeGuard([] {
+            AttachmentQueueModel::setPortalRetrieveHook({});
+        });
+        QTemporaryDir dir;
+        const QString exported = writeFile(dir, QStringLiteral("clip.bin"),
+                                           QByteArray(32, 'v'));
+        const QUrl hostPath = QUrl::fromLocalFile(
+            dir.filePath(QStringLiteral("not-in-the-sandbox/clip.bin")));
+        int asked = 0;
+        AttachmentQueueModel::setPortalRetrieveHook(
+            [&](const QString &,
+                std::function<void(bool, const QStringList &)> done) {
+                if (++asked == 1)
+                    done(true, {exported});
+                else
+                    done(false, {});
+            });
+
+        FakeClient client;
+        MessageComposer composer;
+        composer.setClient(&client);
+        QSignalSpy rejected(&composer, &MessageComposer::attachmentRejected);
+        composer.setRoomId(QStringLiteral("!room:example.org"));
+        composer.addDroppedAttachments({hostPath}, QStringLiteral("one-shot"));
+        QCOMPARE(composer.attachments()->rowCount(), 1);
+        composer.setRoomId(QStringLiteral("!next:example.org"));
+        composer.addDroppedAttachments({hostPath}, QStringLiteral("one-shot"));
+        QCOMPARE(asked, 2);
+        QCOMPARE(rejected.count(), 0);
+        QCOMPARE(composer.attachments()->rowCount(), 1);
+
+        composer.attachments()->clearAll();
+        composer.addDroppedAttachments({hostPath}, QStringLiteral("unknown"));
+        QCOMPARE(rejected.count(), 1);
+        QCOMPARE(composer.attachments()->rowCount(), 0);
+    }
+
     void aPortalFailureOrALateAnswerIsHandled()
     {
         const auto reset = qScopeGuard([] {

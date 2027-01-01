@@ -845,6 +845,7 @@ AppDialog {
                 ListView {
                     id: placeList
                     objectName: "fileChooserPlaces"
+                    SmoothWheelArea { byRow: true }
                     Layout.preferredWidth: 172
                     Layout.fillHeight: true
                     visible: root.width >= 560
@@ -983,6 +984,7 @@ AppDialog {
                         ListView {
                             id: fileList
                             objectName: "fileChooserList"
+                            SmoothWheelArea { byRow: true }
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             Layout.minimumHeight: 60

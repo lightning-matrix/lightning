@@ -1095,6 +1095,7 @@ Rectangle {
             ListView {
                 id: threadListView
                 objectName: "threadListView"
+                SmoothWheelArea { onWheel: panel.cancelForumAnchor() }
                 anchors.fill: parent
                 anchors.topMargin: threadListSearch.visible
                     ? threadListSearch.height + AppTheme.spacing8 : 0

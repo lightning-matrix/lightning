@@ -2048,6 +2048,10 @@ Item {
         root.timelineView
         && root.timelineView.navigationHighlightEventId !== undefined
         ? root.timelineView.navigationHighlightEventId : ""
+    readonly property bool landedOnGroupPicture: navigationHighlightId !== ""
+        && imageGridLeader && imageGridItems.some(function(picture) {
+            return picture.eventId === root.navigationHighlightId
+        })
     readonly property int replyCount: model.repliesCount || 0
     function openReplies(rows) {
         var target = root.eventIdForActions()
@@ -2513,6 +2517,7 @@ Item {
         id: rowHighlight
         readonly property bool navigationLanded:
             root.navigationHighlightId === (model.eventId || "")
+            || root.landedOnGroupPicture
         readonly property bool wanted:
             !root.isVirtualRow && !root.isStateActivity && !root.isCallEvent
             && !root.isThreadKeyWait
@@ -2530,6 +2535,32 @@ Item {
         color: navigationLanded ? AppTheme.messageHighlight : root.rowHoverTint
         radius: AppTheme.radiusMd
         z: 0
+    }
+    // The media covers the row's own tint, so it is tinted too.
+    Loader {
+        active: root.navigationHighlightId !== ""
+                && rowHighlight.navigationLanded && mediaBox.visible
+        sourceComponent: Rectangle {
+            objectName: "landedMediaTint"
+            readonly property var cell: {
+                var group = root.imageGridLeader ? mediaLoader.item : null
+                if (!group || !group.groupIds)
+                    return null
+                var at = group.groupIds.indexOf(root.navigationHighlightId)
+                return group.grid.tiles[Math.min(at, group.shownCount - 1)] || null
+            }
+            parent: mediaBox
+            z: 5
+            x: mediaLoader.x + (cell ? cell.x : 0)
+            y: cell ? cell.y : 0
+            width: cell ? cell.width : mediaLoader.width
+            height: cell ? cell.height : mediaLoader.height
+            radius: AppTheme.radiusMd
+            color: Qt.rgba(AppTheme.accent.r, AppTheme.accent.g,
+                           AppTheme.accent.b, 0.35)
+            border.width: 3
+            border.color: AppTheme.accent
+        }
     }
 
     // On the delegate root, not bubbleRow: the top gap and the layout's
@@ -6680,7 +6711,7 @@ Item {
                             && root.timelineView.saveMedia)
                             root.timelineView.saveMedia(
                                 model.mediaKey || "",
-                                model.mediaFilename || "",
+                                root.attachedFileName || root.imageFileName,
                                 model.mediaMimetype || "", true,
                                 root.mediaMsgtype)
                     }
@@ -9134,7 +9165,7 @@ Item {
                     if (root.timelineView && root.timelineView.saveMedia
                         && model.mediaSourceAvailable === true)
                         root.timelineView.saveMedia(model.mediaKey || "",
-                                                    model.mediaFilename || "",
+                                                    root.imageFileName,
                                                     model.mediaMimetype
                                                     || "image/svg+xml", true,
                                                     "m.image")
