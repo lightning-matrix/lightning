@@ -5360,6 +5360,12 @@ void AppController::refreshAnimationsSuspended()
 
 AppController::~AppController()
 {
+    // Destroying the members below sends events, and eventFilter reads members
+    // that are gone by then.
+    if (auto *application = QCoreApplication::instance())
+        application->removeEventFilter(this);
+    if (m_mainWindow)
+        m_mainWindow->removeEventFilter(this);
     m_globalShortcuts->shutdown();
     if (m_callCaptions)
         m_callCaptions->setEnabledForCall(false);
