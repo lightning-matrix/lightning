@@ -108,6 +108,7 @@ public:
     bool roomMentionAllowed() const { return m_roomMentionAllowed; }
     void setRoomMentionAllowed(bool allowed) { m_roomMentionAllowed = allowed; }
     void setDraftStore(class DraftStore *store);
+    void preserveDraft();
     void detachForRetirement();
     void discardAllAttachments();
 
@@ -388,6 +389,7 @@ private:
     void retireComposerDraft();
     void setCommandError(const QString &error);
     QString m_commandError;
+    void markDraftDirty();
     void saveDraftNow();
     QVariantMap currentDraft() const;
     void restoreDraft();
@@ -395,6 +397,7 @@ private:
     QList<QMetaObject::Connection> m_draftConnections;
     QTimer m_draftDebounce;
     bool m_restoringDraft = false;
+    bool m_draftDirty = false;
     void resetFollowState();
     void startHistoryFill();
     void continueHistoryFill();

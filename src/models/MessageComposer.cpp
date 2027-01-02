@@ -164,23 +164,30 @@ void MessageComposer::setDraftStore(DraftStore *store)
 
 void MessageComposer::detachForRetirement()
 {
-    if (m_draftDebounce.isActive()) {
-        m_draftDebounce.stop();
-        saveDraftNow();
-    }
+    m_draftDebounce.stop();
+    saveDraftNow();
     m_typingEnabled = false;
     stopTyping();
     setDraftStore(nullptr);
 }
 
+void MessageComposer::markDraftDirty()
+{
+    if (m_restoringDraft || !m_editingEventId.isEmpty() || m_roomId.isEmpty())
+        return;
+    m_draftDirty = true;
+    if (m_drafts)
+        m_draftDebounce.start();
+}
+
 void MessageComposer::saveDraftNow()
 {
-    if (!m_drafts || m_roomId.isEmpty() || m_restoringDraft)
-        return;
-    if (!m_editingEventId.isEmpty())
+    if (!m_drafts || m_roomId.isEmpty() || m_restoringDraft
+        || !m_editingEventId.isEmpty() || !m_draftDirty)
         return;
     const QVariantMap draft = currentDraft();
     m_drafts->save(draftKey(), m_roomId, draft);
+    m_draftDirty = false;
 }
 
 QVariantMap MessageComposer::currentDraft() const
@@ -235,15 +242,16 @@ void MessageComposer::parkEmoticonRefs()
     m_emoticonRefs.clear();
 }
 
-void MessageComposer::restoreDraft()
+bool MessageComposer::restoreDraft()
 {
+    m_draftDirty = false;
     m_emoticonRefs.clear();
     const QList<EmoticonRef> parked = m_emoticonRefsByKey.take(draftKey());
     if (!m_drafts || m_roomId.isEmpty())
-        return;
+        return false;
     const QVariantMap draft = m_drafts->load(draftKey());
     if (DraftStore::draftIsEmpty(draft))
-        return;
+        return false;
     const bool wasForRoom = sendThreadRootId().isEmpty();
     m_restoringDraft = true;
     m_text = draft.value(QStringLiteral("text")).toString();
@@ -303,6 +311,7 @@ void MessageComposer::restoreDraft()
     if (replyRootChanged || targetChanged)
         Q_EMIT threadStateChanged();
     updateCanSend();
+    return true;
 }
 
 void MessageComposer::setClient(MatrixClient *client)
@@ -439,6 +448,7 @@ void MessageComposer::setClient(MatrixClient *client)
             }
             cancelReplyOrEdit();
             m_draftDebounce.stop();
+            m_draftDirty = false;
             if (!m_text.isEmpty()) {
                 m_text.clear();
                 Q_EMIT textChanged();
@@ -881,6 +891,7 @@ void MessageComposer::undoPendingSend()
     m_threadPreview = held.threadPreview;
     m_threadTargetRootId = held.threadTargetRootId;
     m_threadTargetOnce = held.threadTargetOnce;
+    m_draftDirty = false;
     if (wasForRoom && !sendThreadRootId().isEmpty())
         keepRoomOfUnsentFiles();
     Q_EMIT textChanged();
@@ -1398,8 +1409,7 @@ void MessageComposer::clearReplyTarget()
         m_replyThreadRootId.clear();
         Q_EMIT threadStateChanged();
     }
-    if (m_drafts && !m_restoringDraft && !m_roomId.isEmpty())
-        m_draftDebounce.start();
+    markDraftDirty();
 }
 
 void MessageComposer::setThreadTargetRootId(const QString &rootEventId)
@@ -1468,8 +1478,8 @@ void MessageComposer::chooseThreadTarget(const QString &rootEventId)
     if (!changed)
         return;
     Q_EMIT threadStateChanged();
-    if (m_drafts && !m_restoringDraft && !m_roomId.isEmpty())
-        m_draftDebounce.start();
+    if (!DraftStore::draftIsEmpty(currentDraft()))
+        markDraftDirty();
 }
 
 void MessageComposer::finishThreadTarget()
@@ -1802,8 +1812,7 @@ void MessageComposer::setText(const QString &t)
         Q_EMIT commandCompletionsChanged();
     updateCanSend();
     refreshTypingState();
-    if (m_drafts && !m_restoringDraft && !m_roomId.isEmpty())
-        m_draftDebounce.start();
+    markDraftDirty();
 }
 
 void MessageComposer::setRoomId(const QString &r)
@@ -2936,8 +2945,11 @@ int MessageComposer::acceptCommandCompletion(const QString &name)
 void MessageComposer::clear()
 {
     m_draftDebounce.stop();
-    if (m_drafts && !m_roomId.isEmpty())
+    if (m_drafts && !m_roomId.isEmpty()
+        && (m_draftDirty || !m_text.isEmpty()
+            || !m_replyingToEventId.isEmpty()))
         m_drafts->clear(draftKey());
+    m_draftDirty = false;
     m_mentionRefs.clear();
     m_emoticonRefs.clear();
     m_emoticonRefsByKey.remove(draftKey());
@@ -2954,9 +2966,36 @@ void MessageComposer::reloadDraft()
     if (m_restoringDraft || m_roomId.isEmpty() || !m_drafts)
         return;
     m_draftDebounce.stop();
+    const bool hadText = !m_text.isEmpty();
+    const bool hadMentions = !m_mentionRefs.isEmpty();
+    const bool hadReply = !m_replyingToEventId.isEmpty();
+    const bool hadReplyRoot = !m_replyThreadRootId.isEmpty();
+    const bool hadTargetOnce = m_threadTargetOnce;
     m_text.clear();
     m_mentionRefs.clear();
-    restoreDraft();
+    if (!restoreDraft()) {
+        m_replyingToEventId.clear();
+        m_replyingToSender.clear();
+        m_replyingToPreview.clear();
+        m_replyingToMediaKey.clear();
+        m_replyThreadRootId.clear();
+        if (m_threadTargetOnce) {
+            keepThreadOfUnsentFiles();
+            m_threadTargetRootId.clear();
+            m_threadTargetOnce = false;
+        }
+        if (hadText)
+            Q_EMIT textChanged();
+        if (hadMentions)
+            Q_EMIT mentionRangesChanged();
+        if (hadReply)
+            Q_EMIT replyStateChanged();
+        if (hadReplyRoot || hadTargetOnce)
+            Q_EMIT threadStateChanged();
+        if (hadText || hadReply)
+            updateCanSend();
+        refreshTypingState();
+    }
 }
 
 void MessageComposer::preserveDraft()
@@ -3023,8 +3062,7 @@ int MessageComposer::insertMention(const QString &userId,
     Q_EMIT mentionRangesChanged();
     updateCanSend();
     refreshTypingState();
-    if (m_drafts && !m_restoringDraft && !m_roomId.isEmpty())
-        m_draftDebounce.start();
+    markDraftDirty();
     return res.cursorPos;
 }
 
@@ -3058,8 +3096,7 @@ void MessageComposer::beginReply(const QString &eventId,
         m_replyThreadRootId = threadRootId;
         Q_EMIT threadStateChanged();
     }
-    if (m_drafts && !m_restoringDraft && !m_roomId.isEmpty())
-        m_draftDebounce.start();
+    markDraftDirty();
 }
 
 void MessageComposer::beginEdit(const QString &eventId,
@@ -3188,10 +3225,8 @@ void MessageComposer::cancelReplyOrEdit()
     if (wasReplying) Q_EMIT replyStateChanged();
     if (wasEditing)  Q_EMIT editStateChanged();
     if (wasInThread) Q_EMIT threadStateChanged();
-    if ((wasReplying || wasEditing) && m_drafts && !m_restoringDraft
-        && !m_roomId.isEmpty()) {
-        m_draftDebounce.start();
-    }
+    if (wasReplying)
+        markDraftDirty();
 }
 
 void MessageComposer::reactTo(const QString &targetEventId, const QString &key)

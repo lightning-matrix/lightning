@@ -199,24 +199,41 @@ void ThreadController::setDraftStore(DraftStore *store)
             });
 }
 
+void ThreadController::markDraftDirty()
+{
+    if (m_restoringDraft || !m_editEventId.isEmpty() || timelineId().isEmpty())
+        return;
+    m_draftDirty = true;
+    if (m_drafts)
+        m_draftDebounce.start();
+}
+
+void ThreadController::preserveDraft()
+{
+    if (!m_editEventId.isEmpty())
+        return;
+    m_draftDebounce.stop();
+    saveDraftNow();
+}
+
 void ThreadController::detachForRetirement()
 {
-    if (m_draftDebounce.isActive()) {
-        m_draftDebounce.stop();
-        saveDraftNow();
-    }
+    m_draftDebounce.stop();
+    saveDraftNow();
     setDraftStore(nullptr);
 }
 
 void ThreadController::saveDraftNow()
 {
-    if (!m_drafts || m_restoringDraft || !m_editEventId.isEmpty())
+    if (!m_drafts || m_restoringDraft || !m_editEventId.isEmpty()
+        || !m_draftDirty)
         return;
     const QString key = timelineId();
     if (key.isEmpty())
         return;
     m_draftDebounce.stop();
     m_drafts->save(key, m_roomId, currentDraft());
+    m_draftDirty = false;
 }
 
 QVariantMap ThreadController::currentDraft() const
@@ -240,6 +257,7 @@ QVariantMap ThreadController::currentDraft() const
 
 void ThreadController::restoreDraft()
 {
+    m_draftDirty = false;
     if (!m_drafts)
         return;
     const QString key = timelineId();
@@ -658,6 +676,7 @@ void ThreadController::closeInternal(bool clearModelNow)
 {
     m_draftDebounce.stop();
     saveDraftNow();
+    m_draftDirty = false;
     parkAttachments();
     stopHistoryFill();
     const bool wasActive = m_state != Closed;
@@ -775,6 +794,8 @@ void ThreadController::sendTextInternal(const QString &body, bool allowCommands)
             };
             actions.toggleComposerMode = [this] {
                 Q_EMIT composerModeToggleRequested();
+                if (!m_text.isEmpty())
+                    m_draftDirty = true;
                 clearComposerText();
             };
             actions.clearComposer = [this] {
@@ -782,6 +803,8 @@ void ThreadController::sendTextInternal(const QString &body, bool allowCommands)
                 discardPendingPastes();
                 m_attachments->clearAll();
                 cancelReply();
+                if (!m_text.isEmpty())
+                    m_draftDirty = true;
                 clearComposerText();
             };
             const SlashCommands::Outcome outcome =
@@ -952,8 +975,10 @@ void ThreadController::sendThreadBody(const QString &bodyIn,
 void ThreadController::retireComposerDraft()
 {
     m_draftDebounce.stop();
-    if (m_drafts && !timelineId().isEmpty())
+    if (m_drafts && !timelineId().isEmpty()
+        && (m_draftDirty || !m_text.isEmpty()))
         m_drafts->clear(timelineId());
+    m_draftDirty = false;
     clearComposerText();
 }
 
@@ -974,8 +999,7 @@ void ThreadController::setText(const QString &text)
     setCommandError(QString());
     Q_EMIT textChanged();
     Q_EMIT mentionRangesChanged();
-    if (m_drafts && !m_restoringDraft && !timelineId().isEmpty())
-        m_draftDebounce.start();
+    markDraftDirty();
 }
 
 void ThreadController::clearComposerText()
@@ -1025,6 +1049,7 @@ int ThreadController::insertMention(const QString &userId,
     m_text = res.text;
     Q_EMIT textChanged();
     Q_EMIT mentionRangesChanged();
+    markDraftDirty();
     return res.cursorPos;
 }
 
