@@ -108,6 +108,10 @@ void llama_sampler_chain_add(struct llama_sampler *chain,
 struct llama_sampler *llama_sampler_init_greedy(void);
 struct llama_sampler *llama_sampler_init_top_p(float p, size_t min_keep);
 struct llama_sampler *llama_sampler_init_temp(float t);
+struct llama_sampler *llama_sampler_init_penalties(int32_t n_vocab, int32_t penalty_last_n,
+                                                   float penalty_repeat, float penalty_freq,
+                                                   float penalty_present);
+int32_t llama_vocab_n_tokens(const struct llama_vocab *vocab);
 struct llama_sampler *llama_sampler_init_dist(uint32_t seed);
 void llama_sampler_free(struct llama_sampler *sampler);
 llama_token llama_sampler_sample(struct llama_sampler *sampler,

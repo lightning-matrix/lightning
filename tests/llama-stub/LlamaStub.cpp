@@ -178,6 +178,16 @@ struct llama_sampler *llama_sampler_init_temp(float)
     return new llama_sampler;
 }
 
+struct llama_sampler *llama_sampler_init_penalties(int32_t, int32_t, float, float, float)
+{
+    return new llama_sampler;
+}
+
+int32_t llama_vocab_n_tokens(const struct llama_vocab *)
+{
+    return 1;
+}
+
 struct llama_sampler *llama_sampler_init_dist(uint32_t)
 {
     return new llama_sampler;

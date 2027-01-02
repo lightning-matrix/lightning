@@ -980,11 +980,16 @@ private Q_SLOTS:
         QTRY_VERIFY_WITH_TIMEOUT(timelineItem(p1->paneId())
                                      && timelineItem(p2->paneId()),
                                  3000);
-        QQuickItem *card1 = findItem(timelineItem(p1->paneId()),
-                                     QStringLiteral("paneDownloadsCard"));
-        QQuickItem *card2 = findItem(timelineItem(p2->paneId()),
-                                     QStringLiteral("paneDownloadsCard"));
-        QVERIFY(card1 && card2);
+        // Opening or closing a pane rebuilds the others: never keep a card.
+        const auto shownIn = [this](const QString &room) -> int {
+            ConversationPane *pane = m_app->panes()->paneForRoom(room);
+            QQuickItem *item = pane ? timelineItem(pane->paneId()) : nullptr;
+            QQuickItem *card = item
+                ? findItem(item, QStringLiteral("paneDownloadsCard")) : nullptr;
+            return card ? int(asList(card->property("items")).size()) : -1;
+        };
+        QTRY_COMPARE(shownIn(kGeneral), 0);
+        QTRY_COMPARE(shownIn(kDevs), 0);
 
         QVERIFY(QMetaObject::invokeMethod(
             timelineItem(p2->paneId()), "startDownload",
@@ -1000,17 +1005,17 @@ private Q_SLOTS:
                        .value(QStringLiteral("state")).toString()
                        == QLatin1String("done"),
             3000);
-        QTRY_COMPARE(asList(card2->property("items")).size(), 1);
-        QCOMPARE(asList(card1->property("items")).size(), 0);
+        QTRY_COMPARE(shownIn(kDevs), 1);
+        QCOMPARE(shownIn(kGeneral), 0);
 
         QVERIFY(m_app->panes()->focusPane(p1->paneId()));
         QCoreApplication::processEvents();
-        QCOMPARE(asList(card2->property("items")).size(), 1);
-        QCOMPARE(asList(card1->property("items")).size(), 0);
+        QCOMPARE(shownIn(kDevs), 1);
+        QCOMPARE(shownIn(kGeneral), 0);
 
         QVERIFY(m_app->workspaces()->closePane(p2->paneId()));
         QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 1, 3000);
-        QTRY_COMPARE(asList(card1->property("items")).size(), 1);
+        QTRY_COMPARE(shownIn(kGeneral), 1);
 
         const int firstId = m_app->downloads()->items().first().toMap()
                                 .value(QStringLiteral("id")).toInt();
@@ -1023,9 +1028,6 @@ private Q_SLOTS:
         QVERIFY(pSecond);
         QTRY_VERIFY_WITH_TIMEOUT(timelineItem(pSecond->paneId()) != nullptr,
                                  3000);
-        QQuickItem *cardSecond = findItem(timelineItem(pSecond->paneId()),
-                                          QStringLiteral("paneDownloadsCard"));
-        QVERIFY(cardSecond);
         QVERIFY(QMetaObject::invokeMethod(
             timelineItem(pSecond->paneId()), "startDownload",
             Q_ARG(QVariant, QStringLiteral("$doc-pane3")),
@@ -1040,16 +1042,14 @@ private Q_SLOTS:
                        .value(QStringLiteral("state")).toString()
                        == QLatin1String("done"),
             3000);
-        QTRY_COMPARE(asList(cardSecond->property("items")).size(), 1);
-        QCOMPARE(asList(card1->property("items")).size(), 0);
+        QTRY_COMPARE(shownIn(kDevs), 1);
+        QCOMPARE(shownIn(kGeneral), 0);
 
-        QVERIFY(m_app->workspaces()->closePane(p1->paneId()));
+        ConversationPane *general = m_app->panes()->paneForRoom(kGeneral);
+        QVERIFY(general);
+        QVERIFY(m_app->workspaces()->closePane(general->paneId()));
         QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 1, 3000);
-        QQuickItem *adoptedCard = findItem(
-            timelineItem(m_app->focusedPane()->paneId()),
-            QStringLiteral("paneDownloadsCard"));
-        QVERIFY(adoptedCard);
-        QTRY_COMPARE(asList(adoptedCard->property("items")).size(), 1);
+        QTRY_COMPARE(shownIn(kDevs), 1);
     }
 
     void openCurrentRoomInNewPaneIsDisabledWhenAlreadyOpen()

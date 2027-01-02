@@ -628,10 +628,10 @@ QString AiController::languageName(const QString &code, const QString &uiLocale)
         return code;
 
     // CLDR names for the OCR catalog in Lightning's interface languages.
-    static constexpr QLatin1StringView locales[] = {
+    static constexpr const char *locales[] = {
         "en", "zh", "hi", "es", "ar", "fr", "bn", "pt", "ru", "id", "lt", "de", "pl", "bg",
     };
-    static constexpr struct { QLatin1StringView code; const char *names; } names[] = {
+    static constexpr struct { const char *code; const char *names; } names[] = {
         { "ar",
           "Arabic|阿拉伯语|अरबी|árabe|العربية|"
           "arabe|আরবি|árabe|арабский|Arab|"
@@ -721,14 +721,15 @@ QString AiController::languageName(const QString &code, const QString &uiLocale)
     if (code.compare(QLatin1String("zh-Hans"), Qt::CaseInsensitive) == 0)
         tag = QStringLiteral("zh-Hans");
     const auto row = std::find_if(std::begin(names), std::end(names),
-                                  [&](const auto &entry) { return entry.code == tag; });
+                                  [&](const auto &entry) { return tag == QLatin1StringView(entry.code); });
     if (row == std::end(names)) {
         const QLocale ui(uiLocale);
         return ui.language() == language.language() ? language.nativeLanguageName()
                                                      : QLocale::languageToString(language.language());
     }
     const QString uiCode = QLocale(uiLocale).bcp47Name().section(u'-', 0, 0);
-    const auto column = std::find(std::begin(locales), std::end(locales), uiCode);
+    const auto column = std::find_if(std::begin(locales), std::end(locales),
+                                     [&](const char *locale) { return uiCode == QLatin1StringView(locale); });
     const int index = column == std::end(locales) ? 0 : int(column - std::begin(locales));
     return QString::fromUtf8(row->names).section(u'|', index, index);
 }
