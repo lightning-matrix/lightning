@@ -193,10 +193,24 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory,
                         m_modelAdmissions.erase(it);
                     }
                 }
+                if (ok)
+                    keepModelChoice(id);
                 bump();
             });
     connect(m_models, &AiModelManager::importFinished, this,
-            [this](const QString &, bool, const QString &, const QString &) {
+            [this](const QString &id, bool ok, const QString &errorId,
+                   const QString &message, Capability capability) {
+                ImportStatus &status = m_importStatus[capability];
+                status.running = false;
+                status.error.clear();
+                if (ok) {
+                    keepModelChoice(id);
+                    setModelSelected(capabilityId(capability), id, true);
+                } else if (errorId != QLatin1String("feature_disabled")) {
+                    status.error = message.isEmpty()
+                        ? errorText(errorFromId(errorId).value_or(ErrorCode::EngineFailed),
+                                    capability) : message;
+                }
                 bump();
             });
     connect(m_jobs, &AiJobManager::jobFinished, this,
@@ -471,8 +485,40 @@ void AiController::importModel(const QUrl &localPath, const QString &capability)
     if (!m_settings->enabled() || !m_settings->capabilityEnabled(*cap))
         return;
     m_jobRequested = true;
+    m_importStatus[*cap] = { true, {} };
     m_models->importModel(localPath.toLocalFile(), *cap);
     bump();
+}
+
+QVariantMap AiController::importStatus(const QString &capability) const
+{
+    const auto cap = capabilityFromId(capability);
+    const ImportStatus status = cap ? m_importStatus.value(*cap) : ImportStatus{};
+    return { { QStringLiteral("running"), status.running },
+             { QStringLiteral("error"), status.error } };
+}
+
+void AiController::keepModelChoice(const QString &newId)
+{
+    // Without a stored choice the first model of the list is used, so a new one
+    // could take the place of the one in use.
+    for (const Capability capability : { Capability::Transcription, Capability::Ocr,
+                                         Capability::Translation, Capability::Dictation,
+                                         Capability::Summarization }) {
+        if (!m_settings->selectedModels(capability).isEmpty()
+            || !m_settings->model(capability).isEmpty())
+            continue;
+        QString first;
+        bool offersNew = false;
+        for (const ModelInfo &info : installedFor(capability)) {
+            if (info.id == newId)
+                offersNew = true;
+            else if (first.isEmpty())
+                first = info.id;
+        }
+        if (offersNew)
+            setModelSelected(capabilityId(capability), first.isEmpty() ? newId : first, true);
+    }
 }
 
 double AiController::modelProgress(const QString &modelId) const

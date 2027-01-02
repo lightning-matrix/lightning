@@ -155,6 +155,7 @@ public:
     Q_INVOKABLE void cancelModelDownload(const QString &modelId);
     Q_INVOKABLE void removeModel(const QString &modelId);
     Q_INVOKABLE void importModel(const QUrl &localPath, const QString &capability);
+    Q_INVOKABLE QVariantMap importStatus(const QString &capability) const;
     Q_INVOKABLE double modelProgress(const QString &modelId) const;
     Q_INVOKABLE QVariantMap translationRoutes() const;
     Q_INVOKABLE QString translationTarget() const;
@@ -385,6 +386,13 @@ private:
     QHash<quint64, JobResult> m_earlyResults;
     QHash<Capability, std::pair<EngineInfo, QString>> m_resolveOverride;
     QHash<QString, double> m_modelProgress;
+    struct ImportStatus
+    {
+        bool running = false;
+        QString error;
+    };
+    QHash<Capability, ImportStatus> m_importStatus;
+    void keepModelChoice(const QString &newId);
     QHash<QString, ModelAdmission> m_modelAdmissions;
     QList<PrepareDescriptor> m_descriptors;
     SourceValidator m_sourceValidator;

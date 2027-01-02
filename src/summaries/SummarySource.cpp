@@ -363,9 +363,9 @@ QString coverageText(const Coverage &coverage, int hiddenUncited)
                              "Covers %n message from %1 to %2.",
                              "Covers %n messages from %1 to %2.",
                              coverage.included)
-                             .arg(coverage.first.time().toString(
+                             .arg(coverage.first.toLocalTime().time().toString(
                                       QStringLiteral("HH:mm")),
-                                  coverage.last.time().toString(
+                                  coverage.last.toLocalTime().time().toString(
                                       QStringLiteral("HH:mm")));
         } else {
             sentences << countText(

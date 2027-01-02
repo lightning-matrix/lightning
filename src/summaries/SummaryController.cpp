@@ -301,7 +301,6 @@ void SummaryController::begin(const Request &request)
     lightning::ai::JobRequest job;
     job.capability = lightning::ai::Capability::Summarization;
     job.source.accountId = accountId;
-    job.source.sessionGeneration = m_generation;
     job.source.roomId = set.roomId;
     job.source.threadRootId = set.threadRootId;
     for (const SourceItem &item : set.items)

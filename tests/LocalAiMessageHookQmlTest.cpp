@@ -542,6 +542,14 @@ private Q_SLOTS:
         QTRY_VERIFY(accessibleName(block, QStringLiteral("Accessible.name"))
                         .startsWith(QStringLiteral("Translation:")));
         QCOMPARE(bodyBefore->property("text").toString(), original);
+        const auto top = [this](QQuickItem *item) {
+            return item->mapToItem(m_row, QPointF(0, 0)).y();
+        };
+        QTRY_VERIFY(block->height() > 20);
+        QTRY_VERIFY2(top(block) >= top(bodyBefore) + bodyBefore->height(),
+                     "the result is drawn over the message");
+        QTRY_VERIFY2(top(block) + block->height() <= m_row->implicitHeight() + 1,
+                     "the row does not make room for the result");
 
         auto *discard = findItem(block, QStringLiteral("localAiDiscard"));
         QVERIFY(discard);

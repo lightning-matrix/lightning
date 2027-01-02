@@ -881,6 +881,28 @@ private Q_SLOTS:
                      .size(), 0);
     }
 
+    void anUnsuitableOwnModelSaysWhyAndKeepsTheChoice()
+    {
+        writeModel(QStringLiteral("mock-b"), Capability::Transcription);
+        makeController();
+        enable(Capability::Transcription);
+        const QString cap = QStringLiteral("transcription");
+        QTRY_COMPARE(m_controller->selectedModel(cap), QStringLiteral("mock-b"));
+        QTemporaryDir source;
+        const QString path = source.path() + QStringLiteral("/notes.txt");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("not a model");
+        file.close();
+
+        m_controller->importModel(QUrl::fromLocalFile(path), cap);
+        QVERIFY(m_controller->importStatus(cap).value(QStringLiteral("running")).toBool());
+        QTRY_VERIFY(!m_controller->importStatus(cap).value(QStringLiteral("running")).toBool());
+        QVERIFY(!m_controller->importStatus(cap).value(QStringLiteral("error"))
+                     .toString().isEmpty());
+        QCOMPARE(m_controller->selectedModel(cap), QStringLiteral("mock-b"));
+    }
+
     void heldHelloBlocksTheRunUntilAMatchingHello()
     {
         writeModel(QStringLiteral("mock-a"), Capability::Transcription);

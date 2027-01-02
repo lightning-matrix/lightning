@@ -61,7 +61,7 @@ QString neutraliseDelimiters(const QString &text)
 
 QString timeText(const QDateTime &ts)
 {
-    return ts.time().toString(QStringLiteral("HH:mm"));
+    return ts.toLocalTime().time().toString(QStringLiteral("HH:mm"));
 }
 
 } // namespace

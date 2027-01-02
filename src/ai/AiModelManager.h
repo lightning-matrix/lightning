@@ -89,7 +89,8 @@ signals:
     void downloadFinished(const QString &id, bool ok, const QString &errorId,
                           const QString &message);
     void importFinished(const QString &id, bool ok, const QString &errorId,
-                        const QString &message);
+                        const QString &message,
+                        lightning::ai::Capability capability);
 
 private:
     struct Installed

@@ -294,6 +294,13 @@ std::optional<ModelInfo> AiModelManager::model(const QString &modelId) const
             if (const auto cap = capabilityFromId(value.toString()))
                 info.capabilities.append(*cap);
         }
+        // One whisper model does both, whichever it was imported for.
+        if (info.imported && info.format == QLatin1String("ggml-whisper")) {
+            for (const Capability cap : { Capability::Transcription, Capability::Dictation }) {
+                if (!info.capabilities.contains(cap))
+                    info.capabilities.append(cap);
+            }
+        }
         const QJsonArray pairs = record.value(QStringLiteral("languagePairs")).toArray();
         for (const QJsonValue &value : pairs) {
             const QJsonArray pair = value.toArray();
@@ -756,19 +763,19 @@ void AiModelManager::importModel(const QString &localPath, Capability capability
     const QFileInfo sourceInfo(localPath);
     if (!sourceInfo.exists()) {
         Q_EMIT importFinished(QString(), false, QStringLiteral("source_unavailable"),
-                              tr("The file could not be read."));
+                              tr("The file could not be read."), capability);
         return;
     }
     const qint64 sourceSize = sourceInfo.isDir() ? directorySize(localPath)
                                                  : sourceInfo.size();
     if (sourceSize <= 0) {
         Q_EMIT importFinished(QString(), false, QStringLiteral("source_unavailable"),
-                              tr("The file could not be read."));
+                              tr("The file could not be read."), capability);
         return;
     }
     if (sourceSize > m_maxImportBytes) {
         Q_EMIT importFinished(QString(), false, QStringLiteral("input_too_large"),
-                              tr("This is too large to process locally."));
+                              tr("This is too large to process locally."), capability);
         return;
     }
 
@@ -776,7 +783,7 @@ void AiModelManager::importModel(const QString &localPath, Capability capability
         + QUuid::createUuid().toString(QUuid::WithoutBraces);
     if (!QDir().mkpath(stagingDir)) {
         Q_EMIT importFinished(QString(), false, QStringLiteral("file_error"),
-                              tr("The file could not be read."));
+                              tr("The file could not be read."), capability);
         return;
     }
     ImportOperation operation;
@@ -885,7 +892,7 @@ void AiModelManager::importModel(const QString &localPath, Capability capability
                 + QLatin1Char('/') + id;
             if (QDir(finalDir).exists()) {
                 QDir(stagingDir).removeRecursively();
-                Q_EMIT self->importFinished(id, true, QString(), QString());
+                Q_EMIT self->importFinished(id, true, QString(), QString(), capability);
                 return;
             }
             if (self->m_registry)
@@ -913,8 +920,11 @@ void AiModelManager::importModel(const QString &localPath, Capability capability
 void AiModelManager::failImport(const QString &id, const QString &stagingDir,
                                 const QString &errorId, const QString &message)
 {
+    const auto it = m_imports.constFind(stagingDir);
+    const Capability capability = it == m_imports.constEnd()
+        ? Capability::Transcription : it->capability;
     dropImport(stagingDir);
-    Q_EMIT importFinished(id, false, errorId, message);
+    Q_EMIT importFinished(id, false, errorId, message, capability);
     Q_EMIT modelsChanged();
 }
 
@@ -938,9 +948,10 @@ void AiModelManager::cancelImport(const QString &stagingDir,
     if (it == m_imports.constEnd())
         return;
     const QString id = it->id;
+    const Capability capability = it->capability;
     dropImport(stagingDir);
     if (notify) {
-        Q_EMIT importFinished(id, false, errorId, QString());
+        Q_EMIT importFinished(id, false, errorId, QString(), capability);
         Q_EMIT modelsChanged();
     }
 }
@@ -1135,13 +1146,13 @@ void AiModelManager::finishImportSuccess(
     if (finalDir.isEmpty()) {
         dropImport(stagingDir);
         Q_EMIT importFinished(id, false, QStringLiteral("file_error"),
-                              tr("The model could not be saved."));
+                              tr("The model could not be saved."), capability);
         Q_EMIT modelsChanged();
         return;
     }
     if (QDir(finalDir).exists()) {
         dropImport(stagingDir);
-        Q_EMIT importFinished(id, true, QString(), QString());
+        Q_EMIT importFinished(id, true, QString(), QString(), capability);
         return;
     }
 
@@ -1176,7 +1187,7 @@ void AiModelManager::finishImportSuccess(
     if (!writeMetadataFile(stagingDir + QStringLiteral("/model.json"), record)) {
         dropImport(stagingDir);
         Q_EMIT importFinished(id, false, QStringLiteral("file_error"),
-                              tr("The model could not be saved."));
+                              tr("The model could not be saved."), capability);
         Q_EMIT modelsChanged();
         return;
     }
@@ -1185,19 +1196,19 @@ void AiModelManager::finishImportSuccess(
     if (!QDir().rename(stagingDir, finalDir)) {
         if (QDir(finalDir).exists()) {
             dropImport(stagingDir);
-            Q_EMIT importFinished(id, true, QString(), QString());
+            Q_EMIT importFinished(id, true, QString(), QString(), capability);
             return;
         }
         dropImport(stagingDir);
         Q_EMIT importFinished(id, false, QStringLiteral("file_error"),
-                              tr("The model could not be saved."));
+                              tr("The model could not be saved."), capability);
         Q_EMIT modelsChanged();
         return;
     }
     dropImport(stagingDir);
     m_storeScanned = false;
     ensureStore();
-    Q_EMIT importFinished(id, true, QString(), QString());
+    Q_EMIT importFinished(id, true, QString(), QString(), capability);
     Q_EMIT modelsChanged();
 }
 

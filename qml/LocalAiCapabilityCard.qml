@@ -27,6 +27,11 @@ SettingsCard {
         revision
         return ai ? ai.availabilityText(capability) : ""
     }
+    readonly property bool ownModelIsFolder: capability === "translation"
+    readonly property var importStatus: {
+        revision
+        return ai ? ai.importStatus(capability) : ({})
+    }
     readonly property int maximumSelected: ai
         ? ai.maxSelectedModels(capability) : 1
     readonly property string title: capability === "transcription"
@@ -298,15 +303,32 @@ SettingsCard {
 
         NativeFileDialog {
             id: importDialog
-            title: qsTr("Import a model file")
-            fileMode: "open"
+            title: root.ownModelIsFolder ? qsTr("Choose a translation model folder")
+                                         : qsTr("Choose a model file")
+            fileMode: root.ownModelIsFolder ? "folder" : "open"
             onAccepted: if (root.ai)
                 root.ai.importModel(selectedFile, root.capability)
         }
         SettingsButton {
             objectName: "localAiImport_" + root.capability
-            text: qsTr("Import model file…")
+            text: root.importStatus.running === true ? qsTr("Checking your model…")
+                : root.ownModelIsFolder ? qsTr("Use your own model folder…")
+                                        : qsTr("Use your own model file…")
+            enabled: root.importStatus.running !== true
             onClicked: importDialog.open()
+        }
+        SettingsHint {
+            objectName: "localAiImportError_" + root.capability
+            visible: text.length > 0
+            text: root.importStatus.error || ""
+            color: AppTheme.danger
+        }
+        SettingsHint {
+            text: root.capability === "translation"
+                  ? qsTr("A folder with the model (.bin), its word list (.bin) and vocabulary (.spm), as Firefox uses them.")
+                  : root.capability === "summarization" ? qsTr("A chat model in GGUF format.")
+                  : root.capability === "ocr" ? qsTr("A Tesseract .traineddata file.")
+                  : qsTr("A whisper.cpp model in ggml format.")
         }
     }
 

@@ -1004,8 +1004,7 @@ Item {
     function createLocalAiBlock() {
         if (root.localAiBlockLoader || !root.localAiBlockComponent)
             return
-        var target = root.bubbleContent ? root.bubbleContent : root
-        root.localAiBlockLoader = root.localAiBlockComponent.createObject(target)
+        root.localAiBlockLoader = root.localAiBlockComponent.createObject(bubbleContent)
         if (!root.localAiBlockLoader)
             return
         root.localAiBlockLoader.roomId = Qt.binding(function() {

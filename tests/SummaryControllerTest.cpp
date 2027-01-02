@@ -251,6 +251,8 @@ void SummaryControllerTest::selectionBuildsOneSourceScopedJob()
     QCOMPARE(f.submits, 1);
     QCOMPARE(f.controller.state(), QStringLiteral("running"));
     const JobRequest request = f.requests.last();
+    // The engine counts its sessions itself and refuses another counter's value.
+    QCOMPARE(request.source.sessionGeneration, quint64(0));
     QVERIFY(request.capability == Capability::Summarization);
     QCOMPARE(request.source.accountId, QStringLiteral("@me:test"));
     QCOMPARE(request.source.roomId, f.room);
