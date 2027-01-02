@@ -492,9 +492,20 @@ void MessageComposer::dropRemovedTarget(const QString &eventId)
         cancelReplyOrEdit();
     }
     if (m_replyingToEventId == eventId) {
+        const bool wasDirty = m_draftDirty;
         clearReplyTarget();
-        // The durable draft must not keep the removed excerpt.
-        saveDraftNow();
+        // The durable draft must not keep the removed excerpt, without reviving
+        // a draft another pane already sent.
+        if (wasDirty
+            || (m_drafts
+                && m_drafts->load(draftKey())
+                       .value(QStringLiteral("replyToEventId"))
+                       .toString() == eventId)) {
+            saveDraftNow();
+        } else {
+            m_draftDebounce.stop();
+            m_draftDirty = false;
+        }
     }
     if (m_threadRootId == eventId && !m_threadPreview.isEmpty()) {
         m_threadPreview.clear();
