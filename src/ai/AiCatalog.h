@@ -12,12 +12,22 @@
 
 namespace lightning::ai {
 
+struct GzipIntegrity
+{
+    qint64 size = 0;
+    QString sha256;
+};
+
 struct CatalogFile
 {
     QString name;
     QString url;
     qint64 size = 0;
     QString sha256;
+    std::optional<GzipIntegrity> gzip;
+
+    qint64 installedSize() const { return gzip ? gzip->size : size; }
+    const QString &installedSha256() const { return gzip ? gzip->sha256 : sha256; }
 };
 
 struct CatalogEntry

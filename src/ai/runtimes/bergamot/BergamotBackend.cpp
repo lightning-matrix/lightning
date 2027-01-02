@@ -1,6 +1,7 @@
 #include "ai/runtimes/bergamot/BergamotBackend.h"
 
 #include "ai/runtime/AiFrame.h"
+#include "ai/runtimes/bergamot/BergamotFiles.h"
 
 #include <QDir>
 #include <QFile>
@@ -8,7 +9,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QRegularExpression>
 #include <QSet>
 
 #include <optional>
@@ -691,30 +691,7 @@ bool BergamotBackend::validateModelDir(const QString &modelDir, QString *error)
         return fail("model_incompatible");
     const QStringList names =
         QDir(modelDir).entryList(QDir::Files, QDir::Name);
-    auto has = [&names](const QRegularExpression &pattern) {
-        for (const QString &name : names) {
-            if (pattern.match(name).hasMatch())
-                return true;
-        }
-        return false;
-    };
-
-    static const QRegularExpression model(
-        QStringLiteral("^model(\\..+)?\\.bin$"));
-    static const QRegularExpression vocab(
-        QStringLiteral("^vocab(\\..+)?\\.spm$"));
-    static const QRegularExpression sourceVocab(
-        QStringLiteral("^srcvocab(\\..+)?\\.spm$"));
-    static const QRegularExpression targetVocab(
-        QStringLiteral("^trgvocab(\\..+)?\\.spm$"));
-    static const QRegularExpression shortlist(
-        QStringLiteral("^lex(\\..+)?\\.s2t\\.bin$"));
-
-    if (!has(model))
-        return fail("model_incompatible");
-    if (!has(vocab) && !(has(sourceVocab) && has(targetVocab)))
-        return fail("model_incompatible");
-    if (!has(shortlist))
+    if (!BergamotFiles(names).missingFile().isEmpty())
         return fail("model_incompatible");
     return true;
 }

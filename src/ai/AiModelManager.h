@@ -77,6 +77,7 @@ public:
     }
     void setFreeSpaceFunctionForTest(std::function<qint64(const QString &)> freeSpace);
     void setOfflineBytesForTest(const QString &modelId, const QByteArray &bytes);
+    void setOfflineFilesForTest(const QString &modelId, const QList<QByteArray> &files);
     void setOfflinePausedForTest(bool paused) { m_offlinePaused = paused; }
     void writePartialForTest(const QString &modelId, const QByteArray &bytes);
     void setMaxImportBytesForTest(qint64 bytes) { m_maxImportBytes = bytes; }
@@ -102,15 +103,15 @@ private:
 
     struct Download
     {
-        QString currentFile;
         int fileIndex = 0;
-        qint64 received = 0;
+        qint64 completed = 0;
         qint64 total = 0;
         AiModelDownloader *downloader = nullptr;
         CatalogEntry entry;
     };
 
     void ensureStore() const;
+    void startDownloadFile(const QString &id);
     void finishDownloadFile(const QString &id, bool ok,
                             lightning::net::TransferError error,
                             const QString &message);
@@ -133,7 +134,6 @@ private:
     QString compatibilityFor(const QString &engine, const QString &format,
                              const QString &minVersion) const;
     QString modelDirectory(const QString &engine, const QString &id) const;
-    QString sniffFormat(const QString &path) const;
     QString engineForFormat(const QString &format) const;
     void probeImportWhenVerified(const QString &engineId,
                                  const QString &enginePath,
@@ -175,7 +175,7 @@ private:
     QHash<QString, ImportOperation> m_imports;
     int m_probeTimeoutMs = 120'000;
     std::function<qint64(const QString &)> m_freeSpace;
-    QHash<QString, QByteArray> m_offlineBytes;
+    QHash<QString, QList<QByteArray>> m_offlineFiles;
     bool m_offlinePaused = false;
     qint64 m_maxImportBytes = 8LL * 1024 * 1024 * 1024;
     bool m_metadataWriteFailure = false;
