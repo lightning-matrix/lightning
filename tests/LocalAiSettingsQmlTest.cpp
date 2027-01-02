@@ -2,10 +2,12 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <QQmlExpression>
 #include <QRegularExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -101,7 +103,7 @@ private:
             + QStringLiteral("/MatrixClient/matrix-client/ai/models");
     }
 
-    void writeModel(const QString &id, const QString &capability)
+    void writeModel(const QString &id, const QString &capability, bool sharedSpeech = false)
     {
         const QString dir = storeRoot() + QStringLiteral("/mock/") + id;
         QVERIFY(QDir().mkpath(dir));
@@ -115,8 +117,11 @@ private:
             { QStringLiteral("format"), QStringLiteral("mock") },
             { QStringLiteral("displayName"), id },
             { QStringLiteral("size"), 9 },
+            { QStringLiteral("publisher"), QStringLiteral("Lightning tests") },
+            { QStringLiteral("license"), QStringLiteral("MIT") },
             { QStringLiteral("capabilities"),
-              QJsonArray{ capability } },
+              sharedSpeech ? QJsonArray{capability, QStringLiteral("dictation")}
+                           : QJsonArray{capability} },
             { QStringLiteral("languages"), QJsonArray{ QStringLiteral("en") } },
             { QStringLiteral("files"),
               QJsonArray{ QJsonObject{ { QStringLiteral("name"),
@@ -131,6 +136,12 @@ private:
     lightning::ai::AiController *ai() const
     {
         return qobject_cast<lightning::ai::AiController *>(m_controller->ai());
+    }
+
+    void useMockRuntime()
+    {
+        ai()->engineRegistry()->setSearchDirectoriesForTest(
+            { QFileInfo(QString::fromUtf8(AI_MOCK_RUNTIME)).absolutePath() });
     }
 
     void setMasterOn()
@@ -196,118 +207,90 @@ private Q_SLOTS:
         setMasterOn();
         for (const char *cap : { "transcription", "ocr", "translation", "dictation",
                                  "summarization" }) {
-            auto *card = item(QStringLiteral("localAiCard_") + QString::fromLatin1(cap));
-            QVERIFY2(card, cap);
-            QVERIFY(card->isVisible());
-            bool found = false;
-            for (QQuickItem *child : card->findChildren<QQuickItem *>()) {
-                const QString text = child->property("text").toString();
-                if (text.contains(QStringLiteral("Not installed in this build"))) {
-                    found = true;
-                    break;
-                }
-            }
-            QVERIFY2(found, cap);
+            const QString capability = QString::fromLatin1(cap);
+            auto *toggle = item(QStringLiteral("localAiSwitch_") + capability);
+            auto *label = item(QStringLiteral("localAiAvailability_") + capability);
+            QVERIFY2(toggle && label, cap);
+            QVERIFY(toggle->isVisible());
+            QVERIFY(!toggle->isEnabled());
+            QCOMPARE(label->property("text").toString(),
+                     QStringLiteral("Not included in this version of Lightning"));
         }
     }
 
-    void mockCatalogShowsAModelRowAndDownload()
+    void mockCatalogOffersAModelInTheCombo()
     {
-        QSettings().clear();
+        writeModel(QStringLiteral("about-test"), QStringLiteral("transcription"));
         load();
-        if (QTest::currentTestFailed())
-            return;
-        QVERIFY(ai());
-        ai()->engineRegistry()->setSearchDirectoriesForTest({ m_emptyRuntimeDir.path() });
+        QVERIFY(!QTest::currentTestFailed());
+        useMockRuntime();
         setMasterOn();
+        QVERIFY(!item(QStringLiteral("localAiModelCombo_transcription")));
         ai()->setCapabilityEnabled(QStringLiteral("transcription"), true);
 
-        QQuickItem *row = nullptr;
-        QTRY_VERIFY((row = item(QStringLiteral("localAiModelRow_mock-model"))));
-        auto *card = item(QStringLiteral("localAiCard_transcription"));
-        QVERIFY(card);
-        QTRY_VERIFY(card->width() > 0);
-        QTRY_VERIFY(row->width() > 0);
-        QVERIFY(item(QStringLiteral("localAiDownload_mock-model")));
-        QVERIFY(item(QStringLiteral("localAiDownload_mock-model"))
-                    ->property("activeFocusOnTab").toBool());
+        QQuickItem *combo = nullptr;
+        QTRY_VERIFY((combo = item(QStringLiteral("localAiModelCombo_transcription"))));
+        QVERIFY(combo->isVisible());
+        QVERIFY(combo->property("activeFocusOnTab").toBool());
+        QQmlExpression catalogEntry(qmlContext(combo), combo,
+                                    QStringLiteral("textAt(indexOfValue('mock-model'))"));
+        QCOMPARE(catalogEntry.evaluate().toString(), QStringLiteral("Mock model, 9 B, Recommended"));
+        QQmlExpression lastEntry(qmlContext(combo), combo, QStringLiteral("textAt(count - 1)"));
+        QCOMPARE(lastEntry.evaluate().toString(), QStringLiteral("Use your own file…"));
 
-        bool publisher = false;
-        bool licence = false;
-        bool size = false;
-        bool languages = false;
-        for (QQuickItem *child : row->findChildren<QQuickItem *>()) {
-            const QString text = child->property("text").toString();
-            if (text.contains(QStringLiteral("Lightning tests")))
-                publisher = true;
-            if (text.contains(QStringLiteral("MIT")))
-                licence = true;
-            if (text.contains(QStringLiteral("KiB")) || text.contains(QStringLiteral("B")))
-                size = size || text.contains(QStringLiteral("·"));
-            if (text.contains(QStringLiteral("en")))
-                languages = true;
-        }
-        QVERIFY(publisher);
-        QVERIFY(licence);
-        QVERIFY(size);
-        QVERIFY(languages);
+        auto *menu = item(QStringLiteral("localAiModelMenu_transcription"));
+        QVERIFY(menu);
+        QVERIFY(QMetaObject::invokeMethod(menu, "clicked"));
+        QQuickItem *about = nullptr;
+        QTRY_VERIFY((about = item(QStringLiteral("localAiModelAbout"))));
+        QVERIFY(QMetaObject::invokeMethod(about, "triggered"));
+        auto *dialog = m_window->findChild<QObject *>(QStringLiteral("localAiModelDetails"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QStringList details;
+        for (auto *child : dialog->findChildren<QQuickItem *>())
+            details.append(child->property("text").toString());
+        QVERIFY(details.contains(QStringLiteral("Publisher: Lightning tests")));
+        QVERIFY(details.contains(QStringLiteral("Licence: MIT")));
+        QVERIFY(details.contains(QStringLiteral("Languages: English")));
     }
 
     void singleSelectReplacesTheChosenModel()
     {
         writeModel(QStringLiteral("ts-a"), QStringLiteral("transcription"));
         writeModel(QStringLiteral("ts-b"), QStringLiteral("transcription"));
-        QSettings().clear();
         load();
-        if (QTest::currentTestFailed())
-            return;
-        QVERIFY(ai());
-        ai()->engineRegistry()->setSearchDirectoriesForTest({ m_emptyRuntimeDir.path() });
+        QVERIFY(!QTest::currentTestFailed());
+        useMockRuntime();
         setMasterOn();
-        ai()->setCapabilityEnabled(QStringLiteral("transcription"), true);
         const QString capability = QStringLiteral("transcription");
         const QString firstId = QStringLiteral("ts-a");
         const QString secondId = QStringLiteral("ts-b");
-        QTRY_COMPARE(ai()->selectedModel(capability), firstId);
-        QCOMPARE(ai()->selectedModels(capability), QStringList{firstId});
+        ai()->setCapabilityEnabled(capability, true);
+
+        QQuickItem *combo = nullptr;
+        QTRY_VERIFY((combo = item(QStringLiteral("localAiModelCombo_transcription"))));
+        QTRY_COMPARE(combo->property("currentValue").toString(), firstId);
         m_window->requestActivate();
         QTRY_VERIFY_WITH_TIMEOUT(m_window->isActive(), 3000);
+        combo->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(combo->hasActiveFocus());
 
-        for (const QString &next : {secondId, firstId}) {
-            const QString previous = next == secondId ? firstId : secondId;
-            const QString nextName = QStringLiteral("localAiUse_") + next;
-            const QString previousName = QStringLiteral("localAiUse_") + previous;
-            QQuickItem *oldButton = nullptr;
-            QTRY_VERIFY((oldButton = item(previousName))
-                        && oldButton->property("checked").toBool());
-            QQuickItem *button = nullptr;
-            QTRY_VERIFY((button = item(nextName)) && button->isVisible()
-                        && button->isEnabled());
-            QVERIFY(!button->property("checked").toBool());
-            button->forceActiveFocus(Qt::TabFocusReason);
-            QTRY_VERIFY((button = item(nextName)) && button->hasActiveFocus());
-            QTest::keyClick(m_window, Qt::Key_Space);
-
-            QTRY_COMPARE(ai()->selectedModel(capability), next);
-            QCOMPARE(ai()->selectedModels(capability), QStringList{next});
-            // A selection revision can rebuild the model repeater's delegates.
-            QTRY_VERIFY((button = item(nextName))
-                        && button->property("checked").toBool());
-            QTRY_VERIFY((oldButton = item(previousName))
-                        && !oldButton->property("checked").toBool());
-        }
+        QTest::keyClick(m_window, Qt::Key_Down);
+        QTRY_COMPARE(ai()->selectedModels(capability), QStringList{secondId});
+        QTRY_COMPARE(combo->property("currentValue").toString(), secondId);
+        QTest::keyClick(m_window, Qt::Key_Up);
+        QTRY_COMPARE(ai()->selectedModels(capability), QStringList{firstId});
+        QTRY_COMPARE(combo->property("currentValue").toString(), firstId);
     }
 
-    void ocrMultiSelectEnablesThreeAndDisablesTheFourth()
+    void ocrMultiSelectEnablesThreeAndDisablesAdding()
     {
         for (int i = 0; i < 4; ++i)
             writeModel(QStringLiteral("ocr-%1").arg(i), QStringLiteral("ocr"));
-        QSettings().clear();
         load();
-        if (QTest::currentTestFailed())
-            return;
-        QVERIFY(ai());
-        ai()->engineRegistry()->setSearchDirectoriesForTest({ m_emptyRuntimeDir.path() });
+        QVERIFY(!QTest::currentTestFailed());
+        useMockRuntime();
         setMasterOn();
         ai()->setCapabilityEnabled(QStringLiteral("ocr"), true);
         for (int i = 0; i < 3; ++i) {
@@ -315,17 +298,59 @@ private Q_SLOTS:
                 QStringLiteral("ocr"), QStringLiteral("ocr-%1").arg(i), true));
         }
         for (int i = 0; i < 3; ++i) {
-            QQuickItem *box = nullptr;
-            QTRY_VERIFY((box = item(QStringLiteral("localAiUse_ocr-%1").arg(i))));
-            QVERIFY(box->property("checked").toBool());
-            QVERIFY(box->property("enabled").toBool());
+            auto *chip = item(QStringLiteral("localAiUse_ocr-%1").arg(i));
+            QVERIFY(chip && chip->isVisible() && chip->isEnabled());
         }
-        QQuickItem *fourth = nullptr;
-        QTRY_VERIFY((fourth = item(QStringLiteral("localAiUse_ocr-3"))));
-        QVERIFY(!fourth->property("enabled").toBool());
-        QQuickItem *hint = nullptr;
-        QTRY_VERIFY((hint = item(QStringLiteral("localAiMaxHint_ocr"))));
-        QVERIFY(hint->isVisible());
+        QVERIFY(!item(QStringLiteral("localAiUse_ocr-3")));
+        auto *add = item(QStringLiteral("localAiAddLanguage"));
+        QVERIFY(add && !add->isEnabled());
+        QVERIFY(add->property("filterable").toBool());
+        auto *hint = item(QStringLiteral("localAiMaxHint_ocr"));
+        QVERIFY(hint && hint->isVisible());
+
+        auto *chip = item(QStringLiteral("localAiUse_ocr-2"));
+        QVERIFY(QMetaObject::invokeMethod(chip, "clicked"));
+        QTRY_VERIFY(!item(QStringLiteral("localAiUse_ocr-2")));
+        QTRY_VERIFY(add->isEnabled());
+    }
+
+    void dictationFollowsVoiceMessagesUntilOverridden()
+    {
+        const QString voice = QStringLiteral("transcription");
+        const QString dictation = QStringLiteral("dictation");
+        const QString first = QStringLiteral("ts-a");
+        const QString second = QStringLiteral("ts-b");
+        writeModel(first, voice, true);
+        writeModel(second, voice, true);
+        load();
+        QVERIFY(!QTest::currentTestFailed());
+        useMockRuntime();
+        setMasterOn();
+        ai()->setCapabilityEnabled(voice, true);
+        ai()->setCapabilityEnabled(dictation, true);
+        ai()->setModelSelected(voice, second, true);
+
+        auto *combo = item(QStringLiteral("localAiModelCombo_dictation"));
+        QVERIFY(combo);
+        QTRY_COMPARE(combo->property("displayText").toString(),
+                     QStringLiteral("Same model as voice messages"));
+        QCOMPARE(ai()->selectedModels(dictation), QStringList{second});
+        QVERIFY(item(QStringLiteral("dictationLanguageCombo")));
+        QQmlExpression index(qmlContext(combo), combo,
+                             QStringLiteral("indexOfValue('ts-a')"));
+        const int row = index.evaluate().toInt();
+        QVERIFY(row >= 0);
+        QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, row)));
+        QTRY_COMPARE(ai()->selectedModels(dictation), QStringList{first});
+        QVERIFY(!ai()->usesTranscriptionModel());
+
+        ai()->setModelSelected(voice, first, true);
+        ai()->chooseModel(dictation, QString());
+        QVERIFY(ai()->usesTranscriptionModel());
+        ai()->setModelSelected(voice, second, true);
+        QCOMPARE(ai()->selectedModels(dictation), QStringList{second});
+        QTRY_COMPARE(combo->property("displayText").toString(),
+                     QStringLiteral("Same model as voice messages"));
     }
 
     void settingsSearchFindsSummarizeMessages()
@@ -368,14 +393,17 @@ private Q_SLOTS:
             return;
         m_window->setWidth(420);
         QVERIFY(ai());
-        ai()->engineRegistry()->setSearchDirectoriesForTest({ m_emptyRuntimeDir.path() });
+        useMockRuntime();
         QTest::failOnWarning(QRegularExpression(QStringLiteral("Binding loop")));
         setMasterOn();
         ai()->setCapabilityEnabled(QStringLiteral("transcription"), true);
 
+        auto *menu = item(QStringLiteral("localAiModelMenu_transcription"));
+        QVERIFY(menu);
+        QVERIFY(QMetaObject::invokeMethod(menu, "clicked"));
         QQuickItem *remove = nullptr;
         QTRY_VERIFY((remove = item(QStringLiteral("localAiRemove_dialog-a"))));
-        QVERIFY(QMetaObject::invokeMethod(remove, "clicked"));
+        QVERIFY(QMetaObject::invokeMethod(remove, "triggered"));
         QObject *dialog = m_window->findChild<QObject *>(
             QStringLiteral("localAiRemoveDialog_dialog-a"));
         for (QObject *host = remove->parentItem(); host && !dialog;

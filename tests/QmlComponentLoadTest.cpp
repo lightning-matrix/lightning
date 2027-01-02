@@ -249,11 +249,6 @@ constexpr const char *kComponents[] = {
     "ReportDialog",
     "LabsConcurrentAccountsCard",
     "LocalAiSettings",
-    "LocalAiCapabilityCard",
-    "LocalAiTranscriptionOptions",
-    "LocalAiOcrOptions",
-    "LocalAiTranslationOptions",
-    "LocalAiDictationOptions",
     "LocalAiResultBlock",
     "LocalAiResultLoaders",
     "LocalAiTranslationResultBar",
@@ -269,6 +264,16 @@ constexpr const char *kComponents[] = {
 
 struct Excluded { const char *name; const char *why; };
 constexpr Excluded kNotLoadable[] = {
+    { "LocalAiCapabilityCard",
+      "requires a capability supplied by LocalAiSettings; LocalAiSettingsQmlTest loads it there" },
+    { "LocalAiTranscriptionOptions",
+      "requires its owning capability card; LocalAiSettingsQmlTest loads the model picker" },
+    { "LocalAiOcrOptions",
+      "requires its owning capability card; LocalAiSettingsQmlTest loads the language picker" },
+    { "LocalAiTranslationOptions",
+      "requires its owning capability card; LocalAiTranslationQmlTest loads it there" },
+    { "LocalAiDictationOptions",
+      "requires its owning capability card; LocalAiSettingsQmlTest covers shared speech models" },
     { "MessageDelegate", "a timeline delegate: required properties come from "
                          "the model, and TimelinePaneQmlTest drives it for real" },
     { "MediaBrowserTile", "a GridView delegate with required properties" },

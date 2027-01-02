@@ -71,22 +71,27 @@ void AiSettings::setModel(Capability capability, const QString &modelId)
 
 QStringList AiSettings::selectedModels(Capability capability) const
 {
-    const QStringList selected =
-        m_settings.value(key(capability, "models"), QStringList()).toStringList();
-    if (selected.isEmpty()) {
-        const QString single = model(capability);
-        if (!single.isEmpty())
-            return {single};
-    }
-    return selected;
+    const QVariant saved = m_settings.value(key(capability, "models"));
+    if (saved.isValid())
+        return saved.toStringList();
+    const QString single = model(capability);
+    return single.isEmpty() ? QStringList{} : QStringList{single};
+}
+
+bool AiSettings::hasModelSelection(Capability capability) const
+{
+    return m_settings.contains(key(capability, "models")) || !model(capability).isEmpty();
 }
 
 void AiSettings::setSelectedModels(Capability capability, const QStringList &modelIds)
 {
-    if (selectedModels(capability) == modelIds)
+    if (hasModelSelection(capability) && selectedModels(capability) == modelIds
+        && (!modelIds.isEmpty() || model(capability).isEmpty()))
         return;
     m_settings.setValue(key(capability, "models"), modelIds);
-    if (modelIds.size() == 1 && model(capability) != modelIds.first())
+    if (modelIds.isEmpty())
+        m_settings.remove(key(capability, "model"));
+    else if (modelIds.size() == 1)
         m_settings.setValue(key(capability, "model"), modelIds.first());
     m_settings.sync();
     Q_EMIT changed();

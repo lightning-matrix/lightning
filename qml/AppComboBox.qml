@@ -208,6 +208,7 @@ ComboBox {
         leftPadding: root.mirrored ? 28 : AppTheme.buttonPaddingH
         rightPadding: root.mirrored ? AppTheme.buttonPaddingH : 28
         text: root.displayText
+        textFormat: Text.PlainText
         font: root.font
         color: root.storm
                ? (root.enabled ? AppTheme.stormText : AppTheme.stormTextMuted)

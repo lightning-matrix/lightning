@@ -9,12 +9,14 @@
 #include "app/ResourcePolicy.h"
 
 #include <QJsonArray>
+#include <QLocale>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QTimer>
 
 #include <algorithm>
 #include <chrono>
+#include <iterator>
 #include <limits>
 #include <utility>
 
@@ -188,7 +190,8 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory,
                 bump();
             });
     connect(m_models, &AiModelManager::downloadFinished, this,
-            [this](const QString &id, bool ok, const QString &, const QString &) {
+            [this](const QString &id, bool ok, const QString &errorId,
+                   const QString &message) {
                 m_modelProgress.remove(id);
                 auto it = m_modelAdmissions.find(id);
                 if (it != m_modelAdmissions.end()) {
@@ -198,8 +201,20 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory,
                         m_modelAdmissions.erase(it);
                     }
                 }
-                if (ok)
+                if (!ok && errorId != QLatin1String("cancelled"))
+                    m_downloadErrors.insert(id, message.isEmpty()
+                        ? tr("The model could not be downloaded.") : message);
+                if (ok) {
+                    m_downloadErrors.remove(id);
                     keepModelChoice(id);
+                    for (Capability capability : kAllCapabilities) {
+                        if (m_pendingModelChoices.value(capability) != id)
+                            continue;
+                        m_pendingModelChoices.remove(capability);
+                        if (capability != Capability::Translation)
+                            setModelSelected(capabilityId(capability), id, true);
+                    }
+                }
                 bump();
             });
     connect(m_models, &AiModelManager::importFinished, this,
@@ -465,11 +480,50 @@ QString AiController::modelAdmissionState(const QString &modelId) const
 
 void AiController::downloadModel(const QString &modelId)
 {
+    m_downloadErrors.remove(modelId);
     requestModelDownload(modelId);
+}
+
+void AiController::chooseModel(const QString &capability, const QString &modelId)
+{
+    const auto cap = capabilityFromId(capability);
+    if (!cap || !enabled() || !m_settings->capabilityEnabled(*cap))
+        return;
+    if (*cap == Capability::Dictation && modelId.isEmpty()) {
+        m_pendingModelChoices.remove(*cap);
+        m_importStatus[*cap].error.clear();
+        selectModel(capability, {});
+        bump();
+        return;
+    }
+    const auto info = m_models->model(modelId);
+    if (!info || !info->capabilities.contains(*cap)
+        || info->compatibility != QLatin1String("ok"))
+        return;
+    m_importStatus[*cap].error.clear();
+    if (info->state == ModelInfo::State::Installed) {
+        m_pendingModelChoices.remove(*cap);
+        setModelSelected(capability, modelId, true);
+    } else {
+        m_pendingModelChoices.insert(*cap, modelId);
+        downloadModel(modelId);
+    }
+    bump();
+}
+
+QString AiController::pendingModel(const QString &capability) const
+{
+    const auto cap = capabilityFromId(capability);
+    return cap ? m_pendingModelChoices.value(*cap) : QString();
 }
 
 void AiController::cancelModelDownload(const QString &modelId)
 {
+    for (Capability capability : kAllCapabilities) {
+        if (m_pendingModelChoices.value(capability) == modelId)
+            m_pendingModelChoices.remove(capability);
+    }
+    m_downloadErrors.remove(modelId);
     m_models->cancelDownload(modelId);
     releaseModelAdmission(modelId);
     m_modelAdmissions.remove(modelId);
@@ -489,6 +543,7 @@ void AiController::importModel(const QUrl &localPath, const QString &capability)
         return;
     if (!m_settings->enabled() || !m_settings->capabilityEnabled(*cap))
         return;
+    m_pendingModelChoices.remove(*cap);
     m_jobRequested = true;
     m_importStatus[*cap] = { true, {} };
     m_models->importModel(localPath.toLocalFile(), *cap);
@@ -508,8 +563,9 @@ void AiController::keepModelChoice(const QString &newId)
     // Without a stored choice the first model of the list is used, so a new one
     // could take the place of the one in use.
     for (const Capability capability : { Capability::Transcription, Capability::Ocr,
-                                         Capability::Translation, Capability::Dictation,
                                          Capability::Summarization }) {
+        if (capability == Capability::Ocr && m_settings->hasModelSelection(capability))
+            continue;
         if (!m_settings->selectedModels(capability).isEmpty()
             || !m_settings->model(capability).isEmpty())
             continue;
@@ -563,6 +619,118 @@ QVariantMap AiController::translationRoutes() const
         }
     }
     return routes;
+}
+
+QString AiController::languageName(const QString &code, const QString &uiLocale) const
+{
+    const QLocale language(code);
+    if (language.language() == QLocale::C)
+        return code;
+
+    // CLDR names for the OCR catalog in Lightning's interface languages.
+    static constexpr QLatin1StringView locales[] = {
+        "en", "zh", "hi", "es", "ar", "fr", "bn", "pt", "ru", "id", "lt", "de", "pl", "bg",
+    };
+    static constexpr struct { QLatin1StringView code; const char *names; } names[] = {
+        { "ar",
+          "Arabic|阿拉伯语|अरबी|árabe|العربية|"
+          "arabe|আরবি|árabe|арабский|Arab|"
+          "arabų|Arabisch|arabski|арабски" },
+        { "cs",
+          "Czech|捷克语|चेक|checo|التشيكية|"
+          "tchèque|চেক|tcheco|чешский|Ceko|"
+          "čekų|Tschechisch|czeski|чешки" },
+        { "de",
+          "German|德语|जर्मन|alemán|الألمانية|"
+          "allemand|জার্মান|alemão|немецкий|Jerman|"
+          "vokiečių|Deutsch|niemiecki|немски" },
+        { "en",
+          "English|英语|अंग्रेज़ी|inglés|الإنجليزية|"
+          "anglais|ইংরেজি|inglês|английский|Inggris|"
+          "anglų|Englisch|angielski|английски" },
+        { "es",
+          "Spanish|西班牙语|स्पेनिश|español|الإسبانية|"
+          "espagnol|স্প্যানিশ|espanhol|испанский|Spanyol|"
+          "ispanų|Spanisch|hiszpański|испански" },
+        { "et",
+          "Estonian|爱沙尼亚语|एस्टोनियाई|estonio|الإستونية|"
+          "estonien|এস্তোনীয়|estoniano|эстонский|Estonia|"
+          "estų|Estnisch|estoński|естонски" },
+        { "fi",
+          "Finnish|芬兰语|फ़िनिश|finés|الفنلندية|"
+          "finnois|ফিনিশ|finlandês|финский|Suomi|"
+          "suomių|Finnisch|fiński|фински" },
+        { "fr",
+          "French|法语|फ़्रेंच|francés|الفرنسية|"
+          "français|ফরাসি|francês|французский|Prancis|"
+          "prancūzų|Französisch|francuski|френски" },
+        { "he",
+          "Hebrew|希伯来语|हिब्रू|hebreo|العبرية|"
+          "hébreu|হিব্রু|hebraico|иврит|Ibrani|"
+          "hebrajų|Hebräisch|hebrajski|иврит" },
+        { "it",
+          "Italian|意大利语|इतालवी|italiano|الإيطالية|"
+          "italien|ইতালীয়|italiano|итальянский|Italia|"
+          "italų|Italienisch|włoski|италиански" },
+        { "ja",
+          "Japanese|日语|जापानी|japonés|اليابانية|"
+          "japonais|জাপানি|japonês|японский|Jepang|"
+          "japonų|Japanisch|japoński|японски" },
+        { "lt",
+          "Lithuanian|立陶宛语|लिथुआनियाई|lituano|الليتوانية|"
+          "lituanien|লিথুয়ানীয়|lituano|литовский|Lituania|"
+          "lietuvių|Litauisch|litewski|литовски" },
+        { "lv",
+          "Latvian|拉脱维亚语|लातवियाई|letón|اللاتفية|"
+          "letton|লাটভিয়|letão|латышский|Latvia|"
+          "latvių|Lettisch|łotewski|латвийски" },
+        { "nl",
+          "Dutch|荷兰语|डच|neerlandés|الهولندية|"
+          "néerlandais|ওলন্দাজ|holandês|нидерландский|Belanda|"
+          "olandų|Niederländisch|niderlandzki|нидерландски" },
+        { "pl",
+          "Polish|波兰语|पोलिश|polaco|البولندية|"
+          "polonais|পোলিশ|polonês|польский|Polski|"
+          "lenkų|Polnisch|polski|полски" },
+        { "pt",
+          "Portuguese|葡萄牙语|पुर्तगाली|portugués|البرتغالية|"
+          "portugais|পর্তুগিজ|português|португальский|Portugis|"
+          "portugalų|Portugiesisch|portugalski|португалски" },
+        { "ru",
+          "Russian|俄语|रूसी|ruso|الروسية|"
+          "russe|রুশ|russo|русский|Rusia|"
+          "rusų|Russisch|rosyjski|руски" },
+        { "sv",
+          "Swedish|瑞典语|स्वीडिश|sueco|السويدية|"
+          "suédois|সুইডিশ|sueco|шведский|Swedia|"
+          "švedų|Schwedisch|szwedzki|шведски" },
+        { "tr",
+          "Turkish|土耳其语|तुर्की|turco|التركية|"
+          "turc|তুর্কি|turco|турецкий|Turki|"
+          "turkų|Türkisch|turecki|турски" },
+        { "uk",
+          "Ukrainian|乌克兰语|यूक्रेनियाई|ucraniano|الأوكرانية|"
+          "ukrainien|ইউক্রেনীয়|ucraniano|украинский|Ukraina|"
+          "ukrainiečių|Ukrainisch|ukraiński|украински" },
+        { "zh-Hans",
+          "Simplified Chinese|简体中文|सरलीकृत चीनी|chino simplificado|الصينية المبسطة|"
+          "chinois simplifié|চীনা (সরলীকৃত)|chinês simplificado|китайский, упрощенное письмо|Tionghoa (Sederhana)|"
+          "supaprastintoji kinų|Chinesisch (vereinfacht)|chiński uproszczony|китайски (опростен)" },
+    };
+    QString tag = language.bcp47Name().section(u'-', 0, 0);
+    if (code.compare(QLatin1String("zh-Hans"), Qt::CaseInsensitive) == 0)
+        tag = QStringLiteral("zh-Hans");
+    const auto row = std::find_if(std::begin(names), std::end(names),
+                                  [&](const auto &entry) { return entry.code == tag; });
+    if (row == std::end(names)) {
+        const QLocale ui(uiLocale);
+        return ui.language() == language.language() ? language.nativeLanguageName()
+                                                     : QLocale::languageToString(language.language());
+    }
+    const QString uiCode = QLocale(uiLocale).bcp47Name().section(u'-', 0, 0);
+    const auto column = std::find(std::begin(locales), std::end(locales), uiCode);
+    const int index = column == std::end(locales) ? 0 : int(column - std::begin(locales));
+    return QString::fromUtf8(row->names).section(u'|', index, index);
 }
 
 void AiController::setTranslationTarget(const QString &language)
@@ -669,7 +837,7 @@ QString AiController::availabilityFor(Capability capability) const
     }
     if (!hasEngineFor(capability))
         return QStringLiteral("runtime_missing");
-    if (installedFor(capability).isEmpty())
+    if (selectedModels(capabilityId(capability)).isEmpty())
         return QStringLiteral("model_missing");
     return QStringLiteral("ready");
 }
@@ -711,10 +879,26 @@ bool AiController::hasEngineFor(Capability capability) const
     return false;
 }
 
+QList<ModelInfo> AiController::modelsFor(Capability capability) const
+{
+    auto models = m_models->models(capability);
+    if (capability != Capability::Transcription && capability != Capability::Dictation)
+        return models;
+    const auto other = capability == Capability::Transcription
+        ? Capability::Dictation : Capability::Transcription;
+    for (const ModelInfo &info : m_models->models(other)) {
+        if (info.imported && info.capabilities.contains(capability)
+            && std::none_of(models.cbegin(), models.cend(),
+                            [&](const ModelInfo &model) { return model.id == info.id; }))
+            models.append(info);
+    }
+    return models;
+}
+
 QList<ModelInfo> AiController::installedFor(Capability capability) const
 {
     QList<ModelInfo> result;
-    for (const ModelInfo &info : m_models->models(capability)) {
+    for (const ModelInfo &info : modelsFor(capability)) {
         if (info.state == ModelInfo::State::Installed)
             result.append(info);
     }
@@ -723,9 +907,19 @@ QList<ModelInfo> AiController::installedFor(Capability capability) const
 
 std::optional<ModelInfo> AiController::selectedInfo(Capability capability) const
 {
+    if (capability == Capability::Dictation) {
+        if (auto shared = sharedDictationModel())
+            return shared;
+    }
     const QList<ModelInfo> installed = installedFor(capability);
     if (installed.isEmpty())
         return std::nullopt;
+    for (const QString &id : m_settings->selectedModels(capability)) {
+        for (const ModelInfo &info : installed) {
+            if (info.id == id)
+                return info;
+        }
+    }
     QList<ModelInfo> candidates = installed;
     const QString preferredEngine = m_settings->engine(capability);
     if (!preferredEngine.isEmpty()) {
@@ -737,18 +931,28 @@ std::optional<ModelInfo> AiController::selectedInfo(Capability capability) const
         if (!filtered.isEmpty())
             candidates = filtered;
     }
-    for (const QString &id : m_settings->selectedModels(capability)) {
-        for (const ModelInfo &info : candidates) {
-            if (info.id == id)
-                return info;
-        }
-    }
-    const QString single = m_settings->model(capability);
-    for (const ModelInfo &info : candidates) {
-        if (info.id == single)
-            return info;
-    }
     return candidates.first();
+}
+
+std::optional<ModelInfo> AiController::sharedDictationModel() const
+{
+    if (!m_settings->capabilityEnabled(Capability::Transcription))
+        return std::nullopt;
+    for (const QString &id : m_settings->selectedModels(Capability::Dictation)) {
+        const auto info = m_models->model(id);
+        if (info && info->state == ModelInfo::State::Installed)
+            return std::nullopt;
+    }
+    const auto voice = selectedInfo(Capability::Transcription);
+    if (voice && voice->capabilities.contains(Capability::Dictation)
+        && voice->compatibility == QLatin1String("ok"))
+        return voice;
+    return std::nullopt;
+}
+
+bool AiController::usesTranscriptionModel() const
+{
+    return sharedDictationModel().has_value();
 }
 
 std::optional<std::pair<EngineInfo, QString>>
@@ -811,7 +1015,7 @@ QVariantList AiController::models(const QString &capability) const
     if (!cap || !m_settings->enabled())
         return {};
     QVariantList result;
-    for (const ModelInfo &info : m_models->models(*cap)) {
+    for (const ModelInfo &info : modelsFor(*cap)) {
         QVariantMap map;
         map.insert(QStringLiteral("id"), info.id);
         map.insert(QStringLiteral("engine"), info.engine);
@@ -824,6 +1028,12 @@ QVariantList AiController::models(const QString &capability) const
         map.insert(QStringLiteral("sizeBytes"), info.sizeBytes);
         map.insert(QStringLiteral("languages"), info.languages);
         map.insert(QStringLiteral("languagePairs"), info.languagePairs.size());
+        QVariantList pairs;
+        for (const auto &pair : info.languagePairs) {
+            pairs.append(QVariantMap{{ QStringLiteral("source"), pair.first },
+                                     { QStringLiteral("target"), pair.second }});
+        }
+        map.insert(QStringLiteral("pairs"), pairs);
         map.insert(QStringLiteral("minEngineVersion"), info.minEngineVersion);
         map.insert(QStringLiteral("imported"), info.imported);
         map.insert(QStringLiteral("recommended"), info.recommended);
@@ -847,6 +1057,7 @@ QVariantList AiController::models(const QString &capability) const
                 state = QStringLiteral("downloading");
         }
         map.insert(QStringLiteral("state"), state);
+        map.insert(QStringLiteral("downloadError"), m_downloadErrors.value(info.id));
         map.insert(QStringLiteral("compatibility"), info.compatibility);
         result.append(map);
     }
@@ -858,7 +1069,6 @@ void AiController::selectModel(const QString &capability, const QString &id)
     const auto cap = capabilityFromId(capability);
     if (!cap)
         return;
-    m_settings->setModel(*cap, id);
     m_settings->setSelectedModels(*cap, id.isEmpty() ? QStringList{} : QStringList{id});
 }
 
@@ -881,6 +1091,10 @@ QStringList AiController::selectedModels(const QString &capability) const
     const auto cap = capabilityFromId(capability);
     if (!cap)
         return {};
+    if (*cap != Capability::Ocr) {
+        const auto info = selectedInfo(*cap);
+        return info ? QStringList{info->id} : QStringList{};
+    }
     const QList<ModelInfo> installed = installedFor(*cap);
     QStringList result;
     for (const QString &id : m_settings->selectedModels(*cap)) {
@@ -889,7 +1103,7 @@ QStringList AiController::selectedModels(const QString &capability) const
                 result.append(id);
         }
     }
-    if (result.isEmpty() && !installed.isEmpty())
+    if (result.isEmpty() && !installed.isEmpty() && !m_settings->hasModelSelection(*cap))
         result.append(installed.first().id);
     return result;
 }
@@ -905,13 +1119,10 @@ bool AiController::setModelSelected(const QString &capability, const QString &id
     if (!selected) {
         current.removeAll(id);
         m_settings->setSelectedModels(*cap, current);
-        if (maximum == 1 && m_settings->model(*cap) == id)
-            m_settings->setModel(*cap, QString());
         return true;
     }
     if (maximum == 1) {
         m_settings->setSelectedModels(*cap, { id });
-        m_settings->setModel(*cap, id);
         return true;
     }
     if (current.contains(id))
@@ -2015,6 +2226,8 @@ QVariantMap AiController::resultForView(const QString &eventId,
     map.insert(QStringLiteral("language"), stored->language);
     map.insert(QStringLiteral("confidence"), stored->confidence);
     map.insert(QStringLiteral("engineLabel"), engineLabelFor(*stored));
+    if (const auto model = m_models->model(stored->modelId))
+        map.insert(QStringLiteral("modelName"), model->displayName);
     map.insert(QStringLiteral("extra"), stored->extra.toVariantMap());
     map.insert(QStringLiteral("errorId"), errorId(stored->error));
     QVariantList segments;
@@ -2071,6 +2284,8 @@ QVariantMap AiController::resultForPane(const QString &paneId,
     map.insert(QStringLiteral("language"), stored->language);
     map.insert(QStringLiteral("confidence"), stored->confidence);
     map.insert(QStringLiteral("engineLabel"), engineLabelFor(*stored));
+    if (const auto model = m_models->model(stored->modelId))
+        map.insert(QStringLiteral("modelName"), model->displayName);
     map.insert(QStringLiteral("extra"), stored->extra.toVariantMap());
     map.insert(QStringLiteral("errorId"), errorId(stored->error));
     QVariantList segments;
@@ -2603,6 +2818,8 @@ void AiController::clearAll()
         releaseModelAdmission(id);
     }
     m_modelProgress.clear();
+    m_pendingModelChoices.clear();
+    m_downloadErrors.clear();
     m_pending.clear();
     m_jobKeys.clear();
     m_results.clearAll();

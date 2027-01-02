@@ -42,13 +42,12 @@ ColumnLayout {
         visible: active
         sourceComponent: ColumnLayout {
             Layout.fillWidth: true
-            spacing: AppTheme.settingsRowGap
+            spacing: AppTheme.spacing8
             LocalAiCapabilityCard { capability: "transcription" }
             LocalAiCapabilityCard { capability: "ocr" }
             LocalAiCapabilityCard { capability: "translation" }
             LocalAiCapabilityCard { capability: "dictation" }
-            LocalAiCapabilityCard { capability: "summarization";
-                                    objectName: "localAiCard_summarization" }
+            LocalAiCapabilityCard { capability: "summarization" }
         }
     }
 

@@ -12,81 +12,167 @@ Rectangle {
     property string mediaKey: ""
     property string viewRootId: ""
     property string paneId: ""
-    property bool hidden: false
+    property bool translationOptionsOpen: false
     readonly property bool translationHidden:
         translationLoader.item ? !translationLoader.item.showTranslation : false
 
-    readonly property var ai: (typeof app !== "undefined" && app && app.ai)
-                              ? app.ai : null
-    property int revisionTick: 0
-    readonly property var state: {
-        if (!ai)
-            return ({ state: "none" })
-        revisionTick
-        return ai.resultForPane(paneId, eventId, capability, viewRootId)
-    }
-    readonly property string titlePrefix: capability === "transcription"
-        ? qsTr("Transcript:") : capability === "ocr" ? qsTr("Text in image:")
-        : capability === "translation" ? qsTr("Translation:") : qsTr("Result:")
+    readonly property var ai: (typeof app !== "undefined" && app) ? app.ai ?? null : null
+    readonly property var state: ai ? (ai.revision,
+        ai.resultForPane(paneId, eventId, capability, viewRootId)) : ({ state: "none" })
+    readonly property string title: capability === "transcription" ? qsTr("Transcript")
+        : capability === "ocr" ? qsTr("Text in picture")
+        : capability === "translation" ? qsTr("Translation") : qsTr("Result")
+    readonly property bool finished: state.state === "done" || state.state === "failed"
+    readonly property bool running: state.state === "queued" || state.state === "running"
     readonly property string resultText: state.text || ""
     readonly property bool targetRightToLeft:
         translationLoader.item ? translationLoader.item.targetRightToLeft : false
-    readonly property var segments: state.segments || []
+    readonly property bool rightToLeft: textDirection.rightToLeft || targetRightToLeft
+    readonly property var segmentRanges: {
+        if (capability !== "transcription" || state.state !== "done")
+            return []
+        const ranges = []
+        const plain = resultText.replace(/\r\n?/g, "\n")
+        let offset = 0
+        for (const segment of state.segments || []) {
+            const text = (segment.text || "").replace(/\r\n?/g, "\n").trim()
+            if (!text)
+                continue
+            const start = plain.indexOf(text, offset)
+            if (start < 0)
+                continue
+            offset = start + text.length
+            ranges.push({ start: start, end: offset, startMs: segment.startMs,
+                          uncertain: segment.uncertain === true })
+        }
+        return ranges
+    }
 
-    visible: !hidden
     color: AppTheme.stormPanel
     radius: AppTheme.radiusMd
     border.color: AppTheme.stormBorder
-    implicitHeight: blockLayout.implicitHeight + AppTheme.spacing12
+    implicitHeight: blockLayout.implicitHeight + 2 * AppTheme.spacing8
+    implicitWidth: 0
 
-    LayoutMirroring.enabled: bodyText.horizontalAlignment === Text.AlignRight
+    LayoutMirroring.enabled: root.rightToLeft
+        || (typeof app !== "undefined" && app && app.localization
+            && app.localization.rightToLeft === true)
     LayoutMirroring.childrenInherit: true
 
-    Connections {
-        target: root.ai
-        function onRevisionChanged() { root.revisionTick++ }
-    }
-
-    Accessible.name: translationHidden ? titlePrefix : titlePrefix + " " + resultText
+    Accessible.name: root.title
 
     ColumnLayout {
         id: blockLayout
         anchors.fill: parent
-        anchors.margins: AppTheme.spacing12
-        spacing: AppTheme.spacing8
+        anchors.margins: AppTheme.spacing8
+        spacing: AppTheme.spacing4
 
         RowLayout {
             Layout.fillWidth: true
-            Label {
+            spacing: AppTheme.spacing4
+
+            AbstractButton {
+                id: heading
                 objectName: "localAiEngineLabel"
+                text: root.title
                 Layout.fillWidth: true
-                text: root.titlePrefix + " "
-                      + (root.state.engineLabel || qsTr("On this device"))
-                color: AppTheme.stormTextMuted
-                font.pixelSize: AppTheme.settingsHintSize
-                wrapMode: Text.WordWrap
+                hoverEnabled: true
+                focusPolicy: heading.ToolTip.text || hasOptions ? Qt.TabFocus : Qt.NoFocus
+                Accessible.role: hasOptions ? Accessible.Button : Accessible.Heading
+                Accessible.description: hasOptions ? qsTr("Translation options") : ""
+                readonly property bool hasOptions: root.capability === "translation" && root.finished
+
+                ToolTip.text: root.state.modelName || ""
+                ToolTip.visible: ToolTip.text !== "" && (hovered || visualFocus)
+                ToolTip.delay: 500
+
+                contentItem: RowLayout {
+                    spacing: AppTheme.spacing4
+                    Label {
+                        text: heading.text
+                        textFormat: Text.PlainText
+                        color: AppTheme.stormTextMuted
+                        font.pixelSize: AppTheme.settingsHintSize
+                        font.weight: AppTheme.weightStrong
+                    }
+                    Icon {
+                        visible: heading.hasOptions
+                        name: root.translationOptionsOpen ? "expand_less" : "expand_more"
+                        size: 14
+                        color: AppTheme.stormTextMuted
+                    }
+                    Item { Layout.fillWidth: true }
+                }
+
+                background: Rectangle {
+                    color: "transparent"
+                    radius: AppTheme.radiusControl
+                    border.color: heading.visualFocus ? AppTheme.bolt : "transparent"
+                }
+
+                onClicked: if (hasOptions) root.translationOptionsOpen = !root.translationOptionsOpen
+                Keys.onReturnPressed: if (hasOptions) click()
+                Keys.onEnterPressed: if (hasOptions) click()
             }
+
             AppButton {
                 objectName: "localAiCancelResult"
-                visible: root.state.state === "queued"
-                         || root.state.state === "running"
+                visible: root.running
+                kind: "ghost"
+                size: "sm"
+                minWidth: 0
                 text: qsTr("Cancel")
                 onClicked: {
-                    if (!root.ai)
-                        return
                     if (root.state.state === "queued")
-                        root.ai.discardForPane(root.paneId, root.eventId,
-                                               root.capability, root.viewRootId)
+                        root.closeResult()
                     else
                         root.ai.cancel(root.state.jobId)
                 }
+            }
+
+            AppButton {
+                objectName: "localAiRetry"
+                visible: root.state.state === "failed"
+                kind: "ghost"
+                size: "sm"
+                minWidth: 0
+                text: qsTr("Retry")
+                onClicked: root.ai.retryForPane(root.paneId, root.eventId, root.capability,
+                                               root.viewRootId)
+            }
+
+            IconButton {
+                objectName: "localAiCopy"
+                visible: root.state.state === "done" && root.resultText.length > 0
+                         && !root.translationHidden
+                iconName: "content_copy"
+                size: "sm"
+                storm: true
+                Accessible.name: qsTr("Copy")
+                ToolTip.text: Accessible.name
+                ToolTip.visible: hovered || visualFocus
+                ToolTip.delay: 500
+                onClicked: root.copyResult()
+            }
+
+            IconButton {
+                objectName: "localAiDiscard"
+                visible: root.finished
+                iconName: "close"
+                size: "sm"
+                storm: true
+                Accessible.name: qsTr("Close")
+                ToolTip.text: Accessible.name
+                ToolTip.visible: hovered || visualFocus
+                ToolTip.delay: 500
+                onClicked: root.closeResult()
             }
         }
 
         AppProgressBar {
             Layout.fillWidth: true
-            visible: root.state.state === "queued"
-                     || root.state.state === "running"
+            visible: root.running
+            indeterminate: root.running && value === 0
             value: root.state.progress || 0
         }
 
@@ -94,19 +180,24 @@ Rectangle {
             id: translationLoader
             Layout.fillWidth: true
             active: root.capability === "translation"
-            visible: active
-            source: "LocalAiTranslationResultBar.qml"
-            onLoaded: if (item) {
-                item.roomId = Qt.binding(function() { return root.roomId })
-                item.eventId = Qt.binding(function() { return root.eventId })
-                item.paneId = Qt.binding(function() { return root.paneId })
-                item.viewRootId = Qt.binding(function() { return root.viewRootId })
+            visible: active && root.translationOptionsOpen
+            sourceComponent: LocalAiTranslationResultBar {
+                roomId: root.roomId
+                eventId: root.eventId
+                paneId: root.paneId
+                viewRootId: root.viewRootId
             }
         }
 
         TextEdit {
             id: bodyText
             objectName: "localAiResultText"
+
+            property int keyboardRange: -1
+            readonly property int hoverRange: hover.hovered
+                ? transcript.rangeAt(hover.point.position.x, hover.point.position.y) : -1
+            readonly property int indicatedRange: hoverRange >= 0 ? hoverRange : keyboardRange
+
             Layout.fillWidth: true
             visible: root.resultText.length > 0 && !root.translationHidden
             text: root.resultText
@@ -114,63 +205,77 @@ Rectangle {
             readOnly: true
             selectByMouse: true
             selectByKeyboard: true
+            activeFocusOnTab: true
             wrapMode: Text.Wrap
             color: AppTheme.stormText
+            selectionColor: AppTheme.textSelection
+            selectedTextColor: AppTheme.selectedText
             font.pixelSize: AppTheme.settingsOptionSize
-            horizontalAlignment: textDirection.rightToLeft
-                                 || root.targetRightToLeft
-                                 ? Text.AlignRight : Text.AlignLeft
+            LayoutMirroring.enabled: false
+            horizontalAlignment: root.rightToLeft ? Text.AlignRight : Text.AlignLeft
             Accessible.name: root.resultText
+            Accessible.description: keyboardRange >= 0
+                ? root.segmentTip(keyboardRange) : ""
 
             ParagraphDirection {
                 id: textDirection
                 document: bodyText.textDocument
             }
-        }
+            TranscriptTextFormat {
+                id: transcript
+                textDocument: bodyText.textDocument
+                ranges: root.segmentRanges
+                highlightedIndex: bodyText.indicatedRange
+                highlightColor: AppTheme.stormSelection
+            }
 
-        ColumnLayout {
-            Layout.fillWidth: true
-            visible: root.capability === "transcription"
-                     && root.segments.length > 0
-            spacing: AppTheme.spacing4
-            Repeater {
-                objectName: "localAiSegments"
-                model: root.capability === "transcription" ? root.segments : []
-                delegate: AppButton {
-                    id: segmentButton
-                    required property var modelData
-                    required property int index
-                    Layout.fillWidth: true
-                    objectName: "localAiSegment_" + segmentButton.index
-                    kind: "ghost"
-                    text: modelData.text || qsTr("Segment %1").arg(index + 1)
-                    Accessible.name: modelData.text || text
-                    Accessible.description: modelData.uncertain
-                                            ? qsTr("Uncertain") : ""
-                    activeFocusOnTab: true
-                    font.italic: modelData.uncertain === true
-                    inkOverride: modelData.uncertain
-                                 ? AppTheme.stormTextMuted : "transparent"
-                    onClicked: {
-                        if (root.capability !== "transcription"
-                                || !root.ai || modelData.startMs < 0)
-                            return
-                        var playback = (typeof app !== "undefined" && app)
-                                       ? app.voicePlayback : null
-                        if (!playback || root.mediaKey.length === 0)
-                            return
-                        if (playback.isCurrent(root.eventId)
-                                && playback.mediaKey === root.mediaKey) {
-                            playback.seek(modelData.startMs)
-                            return
-                        }
-                        playback.play(root.eventId, root.roomId,
-                                      root.mediaKey,
-                                      ({ roomId: root.roomId,
-                                         isVoice: true,
-                                         startAtMs: modelData.startMs }))
-                    }
+            HoverHandler {
+                id: hover
+                enabled: root.segmentRanges.length > 0
+                cursorShape: bodyText.hoverRange >= 0 ? Qt.PointingHandCursor : Qt.IBeamCursor
+            }
+
+            TapHandler {
+                enabled: root.segmentRanges.length > 0
+                gesturePolicy: TapHandler.DragThreshold
+                onTapped: point => {
+                    bodyText.keyboardRange = -1
+                    if (bodyText.selectedText.length === 0)
+                        root.playSegment(transcript.rangeAt(point.position.x, point.position.y))
                 }
+            }
+
+            ToolTip.text: indicatedRange >= 0 ? root.segmentTip(indicatedRange) : ""
+            ToolTip.visible: ToolTip.text !== "" && (hover.hovered || activeFocus)
+            ToolTip.delay: 500
+
+            onSelectedTextChanged: if (selectedText.length > 0) keyboardRange = -1
+            onActiveFocusChanged: keyboardRange = activeFocus && root.segmentRanges.length > 0
+                                                    ? 0 : -1
+            Keys.onTabPressed: event => event.accepted = moveSegment(1)
+            Keys.onBacktabPressed: event => event.accepted = moveSegment(-1)
+            Keys.onReturnPressed: event => event.accepted = root.playSegment(keyboardRange)
+            Keys.onEnterPressed: event => event.accepted = root.playSegment(keyboardRange)
+            Keys.onEscapePressed: event => {
+                event.accepted = keyboardRange >= 0
+                keyboardRange = -1
+            }
+
+            function moveSegment(step) {
+                const next = keyboardRange + step
+                if (next < 0 || next >= root.segmentRanges.length)
+                    return false
+                keyboardRange = next
+                return true
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -2
+                visible: bodyText.activeFocus && bodyText.keyboardRange < 0
+                color: "transparent"
+                radius: AppTheme.radiusControl
+                border.color: AppTheme.bolt
             }
         }
 
@@ -178,56 +283,53 @@ Rectangle {
             Layout.fillWidth: true
             visible: root.state.state === "failed"
             text: root.state.errorText || ""
+            textFormat: Text.PlainText
             color: AppTheme.stormTextMuted
             font.pixelSize: AppTheme.settingsHintSize
-            wrapMode: Text.WordWrap
+            wrapMode: Text.Wrap
         }
+    }
 
-        Flow {
-            Layout.fillWidth: true
-            spacing: AppTheme.spacing8
-            visible: root.state.state === "done" || root.state.state === "failed"
-            AppButton {
-                objectName: "localAiRetry"
-                visible: root.state.state === "failed"
-                text: qsTr("Retry")
-                onClicked: if (root.ai) root.ai.retryForPane(root.paneId, root.eventId, root.capability, root.viewRootId)
-            }
-            AppButton {
-                objectName: "localAiCopy"
-                visible: root.state.state === "done"
-                text: qsTr("Copy")
-                onClicked: root.copyResult()
-            }
-            AppButton {
-                objectName: "localAiHide"
-                visible: root.state.state === "done"
-                text: qsTr("Hide")
-                onClicked: root.hidden = true
-            }
-            AppButton {
-                objectName: "localAiDiscard"
-                text: qsTr("Discard")
-                onClicked: {
-                    if (root.ai)
-                        root.ai.discardForPane(root.paneId, root.eventId, root.capability, root.viewRootId)
-                }
-            }
-        }
+    TextEdit {
+        id: clipboard
+        visible: false
+        textFormat: Text.PlainText
+    }
+
+    function closeResult() {
+        ai.discardForPane(paneId, eventId, capability, viewRootId)
     }
 
     function copyResult() {
-        if (resultText.length === 0)
-            return
-        var helper = Qt.createQmlObject(
-                    "import QtQuick; TextEdit { visible: false }", root)
-        helper.text = resultText
-        helper.selectAll()
-        helper.copy()
-        helper.destroy()
+        clipboard.text = resultText
+        clipboard.selectAll()
+        clipboard.copy()
+        clipboard.clear()
     }
 
-    // Segments are keyboard reachable through the normal Tab chain; this keeps
-    // the second button focusable in the offscreen tests.
-    activeFocusOnTab: true
+    function segmentTip(index) {
+        const segment = segmentRanges[index]
+        if (!segment)
+            return ""
+        const seconds = Math.max(0, Math.floor(segment.startMs / 1000))
+        const time = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
+        return segment.uncertain ? qsTr("Play from %1 · Uncertain").arg(time)
+                                 : qsTr("Play from %1").arg(time)
+    }
+
+    function playSegment(index) {
+        const segment = segmentRanges[index]
+        const playback = (typeof app !== "undefined" && app) ? app.voicePlayback : null
+        if (!segment || segment.startMs < 0 || !playback || mediaKey === "")
+            return false
+        if (playback.isCurrent(eventId) && playback.mediaKey === mediaKey) {
+            playback.seek(segment.startMs)
+            if (!playback.playing)
+                playback.resume()
+        } else {
+            playback.play(eventId, roomId, mediaKey,
+                          { roomId: roomId, isVoice: true, startAtMs: segment.startMs })
+        }
+        return true
+    }
 }
