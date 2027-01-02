@@ -415,6 +415,7 @@ private:
     int m_revision = 0;
     bool m_labsVisible = false;
     mutable bool m_registryScanned = false;
+    mutable bool m_scanningInQuery = false;
     bool m_jobRequested = false;
     bool m_retiring = false;
 };

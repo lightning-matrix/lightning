@@ -121,6 +121,45 @@ private Q_SLOTS:
         }
     }
 
+    void aTextThatGrowsWhileShownWidensTheTooltip()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"QML(
+            import QtQuick
+            import QtQuick.Controls
+            import QtQuick.Window
+            import MatrixClient
+            Window {
+                width: 700; height: 300; visible: true
+                property string tip: "Dictate"
+                SharedToolTipGuard { }
+                Item {
+                    objectName: "row"
+                    x: 200; y: 150; width: 200; height: 40
+                    ToolTip.text: tip
+                    ToolTip.visible: true
+                    ToolTip.delay: 0
+                }
+            }
+        )QML", QUrl(QStringLiteral("tooltipgrow.qml")));
+        std::unique_ptr<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.get());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto *row = root->findChild<QQuickItem *>(QStringLiteral("row"));
+        QVERIFY(row);
+        QQmlExpression tipExpr(qmlContext(row), row, QStringLiteral("ToolTip.toolTip"));
+        auto *tip = tipExpr.evaluate().value<QObject *>();
+        QVERIFY(tip);
+        QTRY_VERIFY(tip->property("opened").toBool());
+        root->setProperty("tip", QStringLiteral("Stop dictation, which is much longer"));
+        auto *content = tip->property("contentItem").value<QObject *>();
+        QVERIFY(content);
+        QTRY_COMPARE(content->property("text").toString(), root->property("tip").toString());
+        QTRY_COMPARE(content->property("lineCount").toInt(), 1);
+    }
+
     void anExplicitPlainToolTipMatchesTheSharedChrome()
     {
         QQmlEngine engine;

@@ -58,6 +58,8 @@ Item {
         ignoreUnknownSignals: true
         function onAboutToShow() { sharedToolTipGuard.capToolTipWidth() }
         function onOpened() { sharedToolTipGuard.capToolTipWidth() }
+        // A text that changes while shown must not keep the old text's width.
+        function onImplicitWidthChanged() { sharedToolTipGuard.capToolTipWidth() }
     }
 
     Connections {

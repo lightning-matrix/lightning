@@ -172,7 +172,12 @@ AiController::AiController(QObject *parent, AiRuntimeFactory *runtimeFactory,
         Q_EMIT settingsChanged();
         bump();
     });
-    connect(m_registry, &AiEngineRegistry::enginesChanged, this, [this] { bump(); });
+    connect(m_registry, &AiEngineRegistry::enginesChanged, this, [this] {
+        if (m_scanningInQuery)
+            QMetaObject::invokeMethod(this, [this] { bump(); }, Qt::QueuedConnection);
+        else
+            bump();
+    });
     connect(m_registry, &AiEngineRegistry::runtimeRestarted, this,
             [this](const QString &) { m_jobs->forgetLoadedModels(); });
     connect(m_models, &AiModelManager::modelsChanged, this, [this] { bump(); });
@@ -656,7 +661,10 @@ QString AiController::availabilityFor(Capability capability) const
     if (!m_settings->enabled() || !m_settings->capabilityEnabled(capability))
         return QStringLiteral("disabled");
     if (!m_registryScanned) {
+        // A binding asks this: a revision change inside it is a binding loop.
+        m_scanningInQuery = true;
         m_registry->refresh();
+        m_scanningInQuery = false;
         m_registryScanned = true;
     }
     if (!hasEngineFor(capability))
