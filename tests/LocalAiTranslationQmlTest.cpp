@@ -584,7 +584,7 @@ private Q_SLOTS:
         QTRY_VERIFY(label->property("text").toString()
                         .contains(QStringLiteral("English")));
         QTRY_VERIFY(label->property("text").toString()
-                        .contains(QStringLiteral("Deutsch")));
+                        .contains(QStringLiteral("German")));
         QVERIFY(label->property("text").toString()
                     .contains(QStringLiteral("on this device")));
         QVERIFY(label->property("text").toString()
@@ -619,7 +619,7 @@ private Q_SLOTS:
         QCOMPARE(m_fakeAi->resultMap().value(QStringLiteral("jobId")).toULongLong(),
                  quint64(42));
         QTRY_VERIFY(label->property("text").toString()
-                        .contains(QStringLiteral("Français")));
+                        .contains(QStringLiteral("French")));
         QCOMPARE(findItem(m_root, QStringLiteral("translationTargetCombo")),
                  targetCombo);
         QVERIFY(targetCombo->hasActiveFocus());
@@ -770,7 +770,7 @@ private Q_SLOTS:
         auto *label = findItem(row, QStringLiteral("translationLabel"));
         QVERIFY(label);
         QTRY_VERIFY(label->property("text").toString()
-                        .contains(QStringLiteral("Deutsch")));
+                        .contains(QStringLiteral("German")));
 
         auto *body = findItem(row, QStringLiteral("messageBody"));
         QVERIFY(body);
@@ -794,7 +794,7 @@ private Q_SLOTS:
                  targetCombo);
         QVERIFY(targetCombo->hasActiveFocus());
         QTRY_VERIFY(label->property("text").toString()
-                        .contains(QStringLiteral("Français")));
+                        .contains(QStringLiteral("French")));
         QCOMPARE(modelBody(), kOriginal);
 
         auto *text = findItem(row, QStringLiteral("localAiResultText"));
