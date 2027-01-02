@@ -6,363 +6,288 @@ import MatrixClient
 SettingsCard {
     id: root
 
-    property string capability: ""
+    required property string capability
 
-    readonly property var ai: (typeof app !== "undefined" && app && app.ai)
-                              ? app.ai : null
+    readonly property var ai: (typeof app !== "undefined" && app) ? app.ai ?? null : null
     readonly property int revision: ai ? ai.revision : 0
-    readonly property var engineList: {
+    readonly property var engines: {
         revision
         return ai ? ai.engines(capability) : []
     }
-    readonly property var modelList: {
-        revision
-        return ai ? ai.models(capability) : []
-    }
     readonly property bool capabilityOn: {
         revision
-        return ai ? ai.capabilityEnabled(capability) : false
+        return ai && ai.capabilityEnabled(capability)
     }
-    readonly property string availabilityText: {
+    readonly property bool hasOptions: capabilityOn && engines.length > 0
+    readonly property var modelList: {
         revision
-        return ai ? ai.availabilityText(capability) : ""
+        return hasOptions ? ai.models(capability) : []
     }
-    readonly property bool ownModelIsFolder: capability === "translation"
+    readonly property var selected: {
+        revision
+        return hasOptions ? ai.selectedModels(capability) : []
+    }
     readonly property var importStatus: {
         revision
-        return ai ? ai.importStatus(capability) : ({})
+        return hasOptions ? ai.importStatus(capability) : ({})
     }
-    readonly property int maximumSelected: ai
-        ? ai.maxSelectedModels(capability) : 1
-    readonly property string title: capability === "transcription"
-        ? qsTr("Transcription") : capability === "ocr" ? qsTr("Text in images")
-        : capability === "translation" ? qsTr("Translation")
-        : capability === "dictation" ? qsTr("Dictation")
-        : capability === "summarization" ? qsTr("Summarization")
-        : capability
+    readonly property var pending: {
+        revision
+        return modelById(hasOptions ? ai.pendingModel(capability) : "")
+    }
+    readonly property bool downloading: pending && pending.state === "downloading"
+    readonly property bool busy: downloading || importStatus.running === true
+    readonly property bool folder: capability === "translation"
+    readonly property string importText: folder ? qsTr("Use your own folder…")
+                                                : qsTr("Use your own file…")
+    readonly property var labels: ({
+        transcription: [qsTr("Transcription"), qsTr("Write out voice messages")],
+        ocr: [qsTr("Text in pictures"), qsTr("Read the text in pictures")],
+        translation: [qsTr("Translation"), qsTr("Translate messages")],
+        dictation: [qsTr("Dictation"), qsTr("Speak instead of typing")],
+        summarization: [qsTr("Summarization"), qsTr("Sum up a conversation")]
+    })
 
+    separated: false
     objectName: "localAiCard_" + capability
 
-    ColumnLayout {
-        id: cardLayout
-        width: parent.width
-        spacing: AppTheme.settingsRowGap
+    contentItem: ColumnLayout {
+        spacing: AppTheme.spacing4
 
-        SettingsSwitch {
-            objectName: "localAiSwitch_" + root.capability
-            text: root.title
-            checked: root.capabilityOn
-            onToggled: if (root.ai)
-                root.ai.setCapabilityEnabled(root.capability, checked)
-        }
-
-        SettingsHint {
-            underSwitch: true
-            objectName: "localAiAvailability_" + root.capability
-            text: root.availabilityText
-        }
-
-        RowLayout {
-            Layout.topMargin: AppTheme.settingsLabelGap
+        GridLayout {
+            id: featureRow
             Layout.fillWidth: true
-            visible: root.engineList.length > 0
-            SettingsLabel {
-                text: qsTr("Engine")
+            columns: width >= 480 ? 2 : 1
+            columnSpacing: AppTheme.spacing12
+            rowSpacing: 0
+
+            SettingsSwitch {
+                objectName: "localAiSwitch_" + root.capability
+                text: root.labels[root.capability][0]
+                checked: enabled && root.capabilityOn
+                enabled: root.engines.length > 0
+                Accessible.description: description.text
+                onToggled: root.ai.setCapabilityEnabled(root.capability, checked)
             }
-            SettingsComboBox {
-                id: engineCombo
-                visible: root.engineList.length > 1
-                model: {
-                    var names = []
-                    for (var i = 0; i < root.engineList.length; ++i)
-                        names.push(root.engineList[i].id + " " + root.engineList[i].version)
-                    return names
-                }
-                onActivated: {
-                    var rows = root.engineList
-                    if (index >= 0 && index < rows.length && root.ai)
-                        root.ai.selectEngine(root.capability, rows[index].id)
-                }
-            }
-            Label {
-                Layout.fillWidth: true
-                visible: root.engineList.length === 1
-                text: root.engineList.length === 1
-                      ? root.engineList[0].id + " " + root.engineList[0].version
-                      : ""
-                color: AppTheme.stormText
-                font.pixelSize: AppTheme.settingsOptionSize
+
+            SettingsHint {
+                id: description
+                objectName: "localAiAvailability_" + root.capability
+                Layout.leftMargin: featureRow.columns === 1 ? AppTheme.settingsSwitchIndent : 0
+                horizontalAlignment: Text.AlignLeft
+                text: root.engines.length > 0 ? root.labels[root.capability][1]
+                    : qsTr("Not included in this version of Lightning")
             }
         }
-        SettingsHint {
-            visible: root.engineList.length === 0
-            text: qsTr("Not installed in this build. The package lacks the engine for this capability.")
-        }
 
-        Repeater {
-            model: root.modelList
-            delegate: ColumnLayout {
-                id: modelRow
-                required property var modelData
-                Layout.fillWidth: true
-                spacing: AppTheme.spacing4
-                objectName: "localAiModelRow_" + modelData.id
+        Loader {
+            id: options
+            Layout.fillWidth: true
+            Layout.leftMargin: AppTheme.settingsSwitchIndent
+            Layout.bottomMargin: AppTheme.spacing8
+            active: root.hasOptions
+            visible: active
+            sourceComponent: ColumnLayout {
+                spacing: AppTheme.spacing6
 
-                RowLayout {
+                Loader {
                     Layout.fillWidth: true
-                    Label {
-                        Layout.fillWidth: true
-                        text: modelData.displayName || modelData.id
-                        textFormat: Text.PlainText
-                        color: AppTheme.stormText
-                        font.pixelSize: AppTheme.settingsOptionSize
-                        wrapMode: Text.WordWrap
-                    }
-                    Label {
-                        text: modelData.state === "installed"
-                              ? qsTr("Installed")
-                              : modelData.state === "downloading"
-                                ? (modelData.downloadState === "held"
-                                   ? qsTr("Waiting for resources")
-                                   : qsTr("Downloading"))
-                                : modelData.state === "failed"
-                                  ? (modelData.downloadState === "paused"
-                                     ? qsTr("Paused · restart required")
-                                     : qsTr("Failed"))
-                                  : qsTr("Not downloaded")
-                        color: AppTheme.stormTextMuted
-                        font.pixelSize: AppTheme.settingsHintSize
-                    }
-                }
-
-                SettingsHint {
-                    visible: text.length > 0
-                    text: qsTr("%1 · %2 · %3")
-                          .arg(modelData.publisher || qsTr("Unknown publisher"))
-                          .arg(modelData.license || qsTr("Unknown licence"))
-                          .arg(root.humanSize(modelData.sizeBytes))
+                    sourceComponent: root.folder ? translationOptions
+                                   : root.capability === "ocr" ? ocrOptions : modelOptions
                 }
 
                 RowLayout {
                     Layout.fillWidth: true
-                    spacing: AppTheme.spacing8
-                    Label {
-                        visible: modelData.licenseUrl.length > 0
-                        text: qsTr("Licence")
-                        color: AppTheme.stormTextMuted
-                        font.pixelSize: AppTheme.settingsHintSize
+                    Layout.maximumWidth: AppTheme.settingsFieldMaxWidth
+                    visible: root.downloading
+                    SettingsHint {
+                        text: {
+                            if (!root.downloading)
+                                return ""
+                            if (root.pending.downloadState === "held")
+                                return qsTr("Waiting to download %1…").arg(root.nameOf(root.pending))
+                            return qsTr("Downloading %1 · %2%").arg(root.nameOf(root.pending))
+                                .arg(Math.round(downloadProgress.value * 100))
+                        }
                     }
                     SettingsButton {
-                        visible: modelData.licenseUrl.length > 0
+                        id: cancelDownload
+                        objectName: "localAiCancel_" + (root.pending ? root.pending.id : "")
+                        text: qsTr("Cancel")
                         kind: "ghost"
-                        text: qsTr("Open licence")
-                        onClicked: Qt.openUrlExternally(modelData.licenseUrl)
+                        size: "sm"
+                        onClicked: root.ai.cancelModelDownload(root.pending.id)
                     }
-                    SettingsHint {
-                        visible: modelData.languages.length > 0
-                        text: root.languageText(modelData.languages)
-                    }
-                }
-
-                SettingsHint {
-                    visible: modelData.compatibility !== "ok"
-                    text: modelData.compatibility === "needs_engine"
-                          ? qsTr("Needs an engine that is not installed.")
-                          : modelData.compatibility === "engine_too_old"
-                            ? qsTr("The installed engine is too old for this model.")
-                            : modelData.compatibility === "format_unknown"
-                              ? qsTr("The installed engine does not support this format.")
-                              : ""
                 }
 
                 AppProgressBar {
+                    id: downloadProgress
                     Layout.fillWidth: true
-                    visible: modelData.state === "downloading"
-                             && modelData.downloadState !== "held"
-                    value: root.ai ? root.ai.modelProgress(modelData.id) : 0
+                    Layout.maximumWidth: AppTheme.settingsFieldMaxWidth
+                    visible: root.downloading
+                    indeterminate: root.downloading && root.pending.downloadState === "held"
+                    value: {
+                        root.revision
+                        return root.downloading ? root.ai.modelProgress(root.pending.id) : 0
+                    }
                 }
 
-                Flow {
+                RowLayout {
                     Layout.fillWidth: true
-                    spacing: AppTheme.spacing8
-                    SettingsButton {
-                        objectName: "localAiDownload_" + modelData.id
-                        visible: modelData.state === "available"
-                        text: qsTr("Download")
-                        onClicked: if (root.ai) root.ai.downloadModel(modelData.id)
+                    Layout.maximumWidth: AppTheme.settingsFieldMaxWidth
+                    visible: !!root.pending && !root.downloading
+                    SettingsHint {
+                        objectName: "localAiDownloadError_" + root.capability
+                        color: AppTheme.stormDanger
+                        text: !root.pending ? "" : root.pending.downloadState === "paused"
+                            ? qsTr("Download paused. Try again.")
+                            : (root.pending.downloadError || qsTr("Could not download %1.")
+                               .arg(root.nameOf(root.pending)))
                     }
                     SettingsButton {
-                        objectName: "localAiCancel_" + modelData.id
-                        visible: modelData.state === "downloading"
-                        text: qsTr("Cancel")
-                        onClicked: if (root.ai) root.ai.cancelModelDownload(modelData.id)
-                    }
-                    SettingsButton {
-                        objectName: "localAiRetry_" + modelData.id
-                        visible: modelData.state === "failed"
+                        id: retryDownload
+                        objectName: "localAiRetry_" + (root.pending ? root.pending.id : "")
                         text: qsTr("Retry")
-                        onClicked: if (root.ai) root.ai.downloadModel(modelData.id)
+                        kind: "ghost"
+                        size: "sm"
+                        onClicked: root.choose(root.pending.id)
                     }
-                    SettingsButton {
-                        objectName: "localAiRemove_" + modelData.id
-                        visible: modelData.state === "installed"
-                        text: qsTr("Remove")
-                        onClicked: removeDialog.open()
-                    }
-                    SettingsCheckBox {
-                        objectName: "localAiUse_" + modelData.id
-                        visible: modelData.state === "installed"
-                        text: qsTr("Use")
-                        enabled: {
-                            root.revision
-                            if (modelData.state !== "installed")
-                                return false
-                            if (root.maximumSelected <= 1)
-                                return true
-                            return root.isSelected(modelData.id)
-                                   || root.selectedCount() < root.maximumSelected
-                        }
-                        checked: {
-                            root.revision
-                            return root.isSelected(modelData.id)
-                        }
-                        Accessible.role: root.maximumSelected <= 1
-                                         ? Accessible.RadioButton
-                                         : Accessible.CheckBox
-                        Accessible.checked: checked
-                        Accessible.name: qsTr("Use %1").arg(modelData.displayName)
-                        onClicked: {
-                            if (!root.ai)
-                                return
-                            if (root.maximumSelected <= 1) {
-                                root.ai.setModelSelected(root.capability,
-                                                         modelData.id, true)
-                                return
-                            }
-                            const want = !root.isSelected(modelData.id)
-                            if (!root.ai.setModelSelected(root.capability,
-                                                          modelData.id, want))
-                                checked = root.isSelected(modelData.id)
-                        }
-                    }
+                }
+
+                SettingsHint {
+                    visible: root.importStatus.running === true
+                    text: qsTr("Checking your model…")
+                }
+
+                SettingsHint {
+                    objectName: "localAiImportError_" + root.capability
+                    visible: text.length > 0
+                    text: root.importStatus.error || ""
+                    color: AppTheme.stormDanger
+                }
+
+                Loader {
+                    Layout.fillWidth: true
+                    active: root.capability === "dictation" && root.selected.length > 0
+                    visible: active
+                    sourceComponent: LocalAiDictationOptions { card: root }
+                }
+
+                NativeFileDialog {
+                    id: importDialog
+                    title: root.folder ? qsTr("Choose a translation model folder")
+                                       : qsTr("Choose a model file")
+                    fileMode: root.folder ? "folder" : "open"
+                    onAccepted: root.ai.importModel(selectedFile, root.capability)
                 }
 
                 ConfirmDialog {
                     id: removeDialog
-                    objectName: "localAiRemoveDialog_" + modelData.id
+                    property var modelInfo: null
+                    objectName: "localAiRemoveDialog_" + (modelInfo ? modelInfo.id : "")
                     title: qsTr("Remove this model?")
                     parent: Overlay.overlay
-                    message: qsTr("The downloaded files are deleted from this device.")
-                    confirmName: "localAiRemoveConfirm_" + modelData.id
+                    message: qsTr("Lightning will delete %1 from this device.")
+                               .arg(modelInfo ? root.nameOf(modelInfo) : "")
+                    confirmName: "localAiRemoveConfirm_" + (modelInfo ? modelInfo.id : "")
                     confirmText: qsTr("Remove")
                     confirmKind: "dangerPrimary"
-                    onAccepted: if (root.ai) root.ai.removeModel(modelData.id)
+                    onAccepted: root.ai.removeModel(modelInfo.id)
+                }
+
+                Component {
+                    id: translationOptions
+                    LocalAiTranslationOptions { card: root }
+                }
+                Component {
+                    id: ocrOptions
+                    LocalAiOcrOptions { card: root }
+                }
+                Component {
+                    id: modelOptions
+                    LocalAiTranscriptionOptions { card: root }
+                }
+
+                function focusDownloadAction() {
+                    if (cancelDownload.visible)
+                        cancelDownload.forceActiveFocus(Qt.TabFocusReason)
+                    else if (retryDownload.visible)
+                        retryDownload.forceActiveFocus(Qt.TabFocusReason)
+                }
+                function openImport() { importDialog.open() }
+                function confirmRemoval(model) {
+                    removeDialog.modelInfo = model
+                    removeDialog.open()
                 }
             }
         }
+    }
 
-        SettingsHint {
-            objectName: "localAiMaxHint_" + root.capability
-            visible: {
-                root.revision
-                return root.maximumSelected > 1
-                    && root.selectedCount() >= root.maximumSelected
-            }
-            text: qsTr("Up to %1 models run together. Remove one to choose another.")
-                      .arg(root.maximumSelected)
-        }
+    function modelById(id) {
+        return modelList.find(model => model.id === id) || null
+    }
 
-        Loader {
-            Layout.fillWidth: true
-            active: root.capability === "transcription"
-            visible: active
-            source: "LocalAiTranscriptionOptions.qml"
-            onLoaded: if (item) item.capability = root.capability
-        }
-        Loader {
-            Layout.fillWidth: true
-            active: root.capability === "ocr"
-            visible: active
-            source: "LocalAiOcrOptions.qml"
-            onLoaded: if (item) item.capability = root.capability
-        }
-        Loader {
-            Layout.fillWidth: true
-            active: root.capability === "translation"
-            visible: active
-            source: "LocalAiTranslationOptions.qml"
-            onLoaded: if (item) item.capability = root.capability
-        }
-        Loader {
-            Layout.fillWidth: true
-            active: root.capability === "dictation"
-            visible: active
-            source: "LocalAiDictationOptions.qml"
-            onLoaded: if (item) item.capability = root.capability
-        }
+    function languageName(code) {
+        if (!code)
+            return ""
+        const effective = app.localization ? app.localization.effectiveLanguage : AppLocale.name
+        return ai.languageName(code, effective || AppLocale.name)
+    }
 
-        NativeFileDialog {
-            id: importDialog
-            title: root.ownModelIsFolder ? qsTr("Choose a translation model folder")
-                                         : qsTr("Choose a model file")
-            fileMode: root.ownModelIsFolder ? "folder" : "open"
-            onAccepted: if (root.ai)
-                root.ai.importModel(selectedFile, root.capability)
+    function nameOf(model) {
+        if (capability === "translation" && model.pairs && model.pairs.length) {
+            return model.pairs.map(pair => {
+                const source = languageName(pair.source)
+                const target = languageName(pair.target)
+                return root.mirrored
+                    ? qsTr("\u200f%1 ← %2").arg("\u2068" + source + "\u2069")
+                                           .arg("\u2068" + target + "\u2069")
+                    : qsTr("%1 → %2").arg(source).arg(target)
+            }).join(", ")
         }
-        SettingsButton {
-            objectName: "localAiImport_" + root.capability
-            text: root.importStatus.running === true ? qsTr("Checking your model…")
-                : root.ownModelIsFolder ? qsTr("Use your own model folder…")
-                                        : qsTr("Use your own model file…")
-            enabled: root.importStatus.running !== true
-            onClicked: importDialog.open()
-        }
-        SettingsHint {
-            objectName: "localAiImportError_" + root.capability
-            visible: text.length > 0
-            text: root.importStatus.error || ""
-            color: AppTheme.danger
-        }
-        SettingsHint {
-            text: root.capability === "translation"
-                  ? qsTr("A folder with the model (.bin), its word list (.bin) and vocabulary (.spm), as Firefox uses them.")
-                  : root.capability === "summarization" ? qsTr("A chat model in GGUF format.")
-                  : root.capability === "ocr" ? qsTr("A Tesseract .traineddata file.")
-                  : qsTr("A whisper.cpp model in ggml format.")
+        if (capability === "ocr" && model.languages && model.languages.length)
+            return model.languages.map(code => languageName(code)).join(", ")
+        switch (model.id) {
+        case "whisper-tiny-q5_1": return qsTr("Tiny")
+        case "whisper-base-q5_1": return qsTr("Base")
+        case "whisper-small-q5_1": return qsTr("Small")
+        case "qwen2.5-1.5b-instruct-q4_k_m": return qsTr("Qwen 2.5 1.5B")
+        default: return model.displayName || model.id
         }
     }
 
-    function humanSize(bytes) {
-        if (!bytes || bytes <= 0)
-            return qsTr("unknown size")
+    function summaryOf(model) {
+        const name = nameOf(model)
+        const size = sizeOf(model.sizeBytes)
+        const detail = model.compatibility !== "ok" ? qsTr("Unavailable")
+            : model.imported ? qsTr("Your own")
+            : model.state === "installed" ? qsTr("On this device")
+            : model.recommended ? qsTr("Recommended")
+            : model.id === "whisper-small-q5_1" ? qsTr("More accurate")
+            : model.id === "whisper-tiny-q5_1" ? qsTr("Fastest")
+            : ""
+        if (!size)
+            return detail ? qsTr("%1, %2").arg(name).arg(detail) : name
+        return detail ? qsTr("%1, %2, %3").arg(name).arg(size).arg(detail)
+                      : qsTr("%1, %2").arg(name).arg(size)
+    }
+
+    function sizeOf(bytes) {
+        const locale = Qt.locale(AppLocale.name)
         if (bytes >= 1024 * 1024 * 1024)
-            return (bytes / (1024 * 1024 * 1024)).toFixed(1) + " GiB"
+            return qsTr("%1 GB").arg((bytes / (1024 * 1024 * 1024)).toLocaleString(locale, "f", 1))
         if (bytes >= 1024 * 1024)
-            return (bytes / (1024 * 1024)).toFixed(1) + " MiB"
-        return (bytes / 1024).toFixed(1) + " KiB"
+            return qsTr("%1 MB").arg((bytes / (1024 * 1024)).toLocaleString(locale, "f", 0))
+        if (bytes >= 1024)
+            return qsTr("%1 KB").arg((bytes / 1024).toLocaleString(locale, "f", 0))
+        return bytes > 0 ? qsTr("%1 B").arg(bytes.toLocaleString(locale, "f", 0)) : ""
     }
 
-    function languageText(languages) {
-        var shown = []
-        for (var i = 0; i < languages.length && i < 6; ++i)
-            shown.push(languages[i])
-        var text = shown.join(", ")
-        if (languages.length > 6)
-            text += qsTr(" +%1").arg(languages.length - 6)
-        return text
+    function choose(id) {
+        ai.chooseModel(capability, id)
+        if (pending && options.item)
+            Qt.callLater(options.item.focusDownloadAction)
     }
-
-    function isSelected(id) {
-        if (!root.ai)
-            return false
-        var selected = root.ai.selectedModels(root.capability)
-        return selected.indexOf(id) >= 0
-    }
-
-    function selectedCount() {
-        return root.ai ? root.ai.selectedModels(root.capability).length : 0
-    }
-
-    LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
-    LayoutMirroring.childrenInherit: true
+    function openImport() { options.item.openImport() }
+    function confirmRemoval(model) { options.item.confirmRemoval(model) }
 }

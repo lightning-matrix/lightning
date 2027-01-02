@@ -12,7 +12,10 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlEngine>
-#include <QQmlExpression>
+#include <QQuickTextDocument>
+#include <QTextBlock>
+#include <QTextDocument>
+#include <QTextLayout>
 #include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -540,7 +543,7 @@ private Q_SLOTS:
         QQuickItem *block = nullptr;
         QTRY_VERIFY((block = loader->property("item").value<QQuickItem *>()));
         QTRY_VERIFY(accessibleName(block, QStringLiteral("Accessible.name"))
-                        .startsWith(QStringLiteral("Translation:")));
+                        .startsWith(QStringLiteral("Translation")));
         QCOMPARE(bodyBefore->property("text").toString(), original);
         const auto top = [this](QQuickItem *item) {
             return item->mapToItem(m_row, QPointF(0, 0)).y();
@@ -576,35 +579,29 @@ private Q_SLOTS:
         QTRY_COMPARE(block->property("state").toMap()
                          .value(QStringLiteral("state")).toString(),
                      QStringLiteral("done"));
-        auto *repeater = block->findChild<QObject *>(
-            QStringLiteral("localAiSegments"));
-        QVERIFY(repeater);
-        QTRY_COMPARE(repeater->property("count").toInt(), 2);
-        const auto segmentAt = [repeater](int index) -> QQuickItem * {
-            QQmlExpression expression(qmlContext(repeater), repeater,
-                                      QStringLiteral("itemAt(%1)").arg(index));
-            return expression.evaluate().value<QQuickItem *>();
+        QTRY_COMPARE(block->property("segmentRanges").toList().size(), 2);
+        auto *body = findItem(block, QStringLiteral("localAiResultText"));
+        QVERIFY(body);
+        QCOMPARE(body->property("text").toString(), QStringLiteral("mock transcript"));
+        auto *quickDocument = body->property("textDocument").value<QQuickTextDocument *>();
+        QVERIFY(quickDocument);
+        const auto formats = [&] {
+            return quickDocument->textDocument()->firstBlock().layout()->formats();
         };
-        QQuickItem *firstSegment = nullptr;
-        QQuickItem *uncertainSegment = nullptr;
-        QTRY_VERIFY((firstSegment = segmentAt(0))
-                    && (uncertainSegment = segmentAt(1)));
-        QVERIFY(firstSegment != uncertainSegment);
-        QCOMPARE(firstSegment->objectName(), QStringLiteral("localAiSegment_0"));
-        QCOMPARE(uncertainSegment->objectName(), QStringLiteral("localAiSegment_1"));
-        QCOMPARE(accessibleName(firstSegment, QStringLiteral("Accessible.description")),
-                 QString());
-        QCOMPARE(accessibleName(uncertainSegment, QStringLiteral("Accessible.description")),
-                 QStringLiteral("Uncertain"));
-        const QFont uncertainFont = uncertainSegment->property("font").value<QFont>();
-        const QFont plainFont = firstSegment->property("font").value<QFont>();
-        QVERIFY(uncertainFont.italic());
-        QVERIFY(!plainFont.italic());
-        QVERIFY(uncertainSegment->property("_ink").value<QColor>()
-                != firstSegment->property("_ink").value<QColor>());
+        QTRY_VERIFY(!formats().isEmpty());
+        const auto uncertain = formats().last();
+        QCOMPARE(uncertain.start, 5);
+        QCOMPARE(uncertain.length, 10);
+        QVERIFY(uncertain.format.fontItalic());
 
         QVERIFY(!m_controller->voicePlayback()->isCurrent(m_rowEventId));
-        QVERIFY(QMetaObject::invokeMethod(uncertainSegment, "clicked"));
+        body->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(body->hasActiveFocus());
+        QTest::keyClick(m_window, Qt::Key_Tab);
+        QTRY_COMPARE(body->property("keyboardRange").toInt(), 1);
+        QVERIFY(accessibleName(body, QStringLiteral("Accessible.description"))
+                    .contains(QStringLiteral("Uncertain")));
+        QTest::keyClick(m_window, Qt::Key_Return);
         QTRY_VERIFY(m_controller->voicePlayback()->isCurrent(m_rowEventId));
         QTRY_COMPARE(m_controller->voicePlayback()->position(), qint64(1000));
     }

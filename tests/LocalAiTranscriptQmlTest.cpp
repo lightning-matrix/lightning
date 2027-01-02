@@ -488,17 +488,16 @@ private:
         auto *block = loader->property("item").value<QQuickItem *>();
         if (!block)
             return -1;
-        auto *repeater = block->findChild<QObject *>(
-            QStringLiteral("localAiSegments"));
-        return repeater ? repeater->property("count").toInt() : -1;
+        return block->property("segmentRanges").toList().size();
     }
 
     void loadResultBlock(const QString &capability, const QString &eventId,
                          const QString &mediaKey, const QVariantList &segments)
     {
         m_fakeAi = std::make_unique<FakeAi>();
-        m_fakeAi->setResult(eventId, capability, QStringLiteral("done"),
-                            QStringLiteral("result text"), segments);
+        const QString text = capability == QLatin1String("transcription")
+            ? QStringLiteral("first second") : QStringLiteral("result text");
+        m_fakeAi->setResult(eventId, capability, QStringLiteral("done"), text, segments);
         m_playback = std::make_unique<VoicePlaybackController>();
         m_fakeApp = std::make_unique<FakeApp>(m_fakeAi.get(), m_playback.get());
         m_engine = std::make_unique<QQmlApplicationEngine>();
@@ -520,6 +519,21 @@ private:
         m_window->show();
         QVERIFY(QTest::qWaitForWindowExposed(m_window.get()));
         QCoreApplication::processEvents();
+    }
+
+    void clickSegment(QQuickItem *block, int index)
+    {
+        const auto ranges = block->property("segmentRanges").toList();
+        QVERIFY(index >= 0 && index < ranges.size());
+        const int offset = ranges.at(index).toMap().value(QStringLiteral("start")).toInt();
+        auto *body = findItem(block, QStringLiteral("localAiResultText"));
+        QVERIFY(body);
+        QQmlExpression position(qmlContext(body), body,
+            QStringLiteral("positionToRectangle(%1)").arg(offset + 1));
+        const QRectF cursor = position.evaluate().toRectF();
+        QVERIFY(cursor.height() > 0);
+        QTest::mouseClick(m_window.get(), Qt::LeftButton, Qt::NoModifier,
+                          body->mapToScene(cursor.center()).toPoint());
     }
 
     void installSources()
@@ -628,7 +642,7 @@ private Q_SLOTS:
         QQuickItem *block = nullptr;
         QTRY_VERIFY((block = loader->property("item").value<QQuickItem *>()));
         QTRY_VERIFY(accessibleName(block, QStringLiteral("Accessible.name"))
-                        .startsWith(QStringLiteral("Transcript:")));
+                        .startsWith(QStringLiteral("Transcript")));
         QCOMPARE(modelBody(kVoiceEvent), originalBody);
 
         auto *body = findItem(row, QStringLiteral("messageBody"));
@@ -640,20 +654,16 @@ private Q_SLOTS:
     {
         loadResultBlock(QStringLiteral("translation"), kSecondEvent,
                         QStringLiteral("mk-two"), transcriptSegments());
-        auto *repeater = m_root->findChild<QObject *>(
-            QStringLiteral("localAiSegments"));
-        QVERIFY(repeater);
-        QTRY_COMPARE(repeater->property("count").toInt(), 0);
-        QCOMPARE(m_root->property("resultText").toString(),
-                 QStringLiteral("result text"));
+        QTRY_COMPARE(m_root->property("segmentRanges").toList().size(), 0);
+        QCOMPARE(m_root->property("resultText").toString(), QStringLiteral("result text"));
 
         cleanup();
         loadResultBlock(QStringLiteral("transcription"), kSecondEvent,
                         QStringLiteral("mk-two"), transcriptSegments());
-        repeater = m_root->findChild<QObject *>(
-            QStringLiteral("localAiSegments"));
-        QVERIFY(repeater);
-        QTRY_COMPARE(repeater->property("count").toInt(), 2);
+        QTRY_COMPARE(m_root->property("segmentRanges").toList().size(), 2);
+        auto *body = findItem(m_root, QStringLiteral("localAiResultText"));
+        QVERIFY(body);
+        QCOMPARE(body->property("text").toString(), QStringLiteral("first second"));
     }
 
     void aSegmentSwitchesToItsOriginatingClipBeforeSeeking()
@@ -668,13 +678,8 @@ private Q_SLOTS:
         m_playback->pause();
         QTRY_VERIFY(!m_playback->playing());
 
-        auto *repeater = m_root->findChild<QObject *>(
-            QStringLiteral("localAiSegments"));
-        QVERIFY(repeater);
-        QTRY_COMPARE(repeater->property("count").toInt(), 2);
-        QQuickItem *second = itemAt(repeater, 1);
-        QVERIFY(second);
-        QVERIFY(QMetaObject::invokeMethod(second, "clicked"));
+        QTRY_COMPARE(m_root->property("segmentRanges").toList().size(), 2);
+        clickSegment(m_root, 1);
 
         QTRY_COMPARE(m_playback->eventId(), kSecondEvent);
         QTRY_VERIFY_WITH_TIMEOUT(m_playback->loaded()
@@ -694,13 +699,8 @@ private Q_SLOTS:
         m_playback->pause();
         QCOMPARE(m_playback->mediaKey(), QStringLiteral("mk-one"));
 
-        auto *repeater = m_root->findChild<QObject *>(
-            QStringLiteral("localAiSegments"));
-        QVERIFY(repeater);
-        QTRY_COMPARE(repeater->property("count").toInt(), 2);
-        QQuickItem *second = itemAt(repeater, 1);
-        QVERIFY(second);
-        QVERIFY(QMetaObject::invokeMethod(second, "clicked"));
+        QTRY_COMPARE(m_root->property("segmentRanges").toList().size(), 2);
+        clickSegment(m_root, 1);
 
         QTRY_COMPARE(m_playback->mediaKey(), QStringLiteral("mk-two"));
         QTRY_VERIFY_WITH_TIMEOUT(m_playback->loaded()
@@ -722,13 +722,8 @@ private Q_SLOTS:
         m_playback->seek(0);
         QTRY_VERIFY(m_playback->position() < 100);
 
-        auto *repeater = m_root->findChild<QObject *>(
-            QStringLiteral("localAiSegments"));
-        QVERIFY(repeater);
-        QTRY_COMPARE(repeater->property("count").toInt(), 2);
-        QQuickItem *second = itemAt(repeater, 1);
-        QVERIFY(second);
-        QVERIFY(QMetaObject::invokeMethod(second, "clicked"));
+        QTRY_COMPARE(m_root->property("segmentRanges").toList().size(), 2);
+        clickSegment(m_root, 1);
         QTest::qWait(300);
 
         QCOMPARE(m_playback->eventId(), kTextEvent);
@@ -749,10 +744,7 @@ private Q_SLOTS:
         QVERIFY(loader);
         QQuickItem *block = nullptr;
         QTRY_VERIFY((block = loader->property("item").value<QQuickItem *>()));
-        auto *repeater = block->findChild<QObject *>(
-            QStringLiteral("localAiSegments"));
-        QVERIFY(repeater);
-        QTRY_COMPARE(repeater->property("count").toInt(), 2);
+        QTRY_COMPARE(block->property("segmentRanges").toList().size(), 2);
         startUnrelatedPlayback();
 
         auto *mock = m_controller->findChild<MockMatrixClient *>();
@@ -827,10 +819,7 @@ private Q_SLOTS:
                          .value(QStringLiteral("state")).toString(),
                      QStringLiteral("failed"));
         QCOMPARE(block->property("resultText").toString(), QString());
-        auto *repeater = block->findChild<QObject *>(
-            QStringLiteral("localAiSegments"));
-        if (repeater)
-            QTRY_COMPARE(repeater->property("count").toInt(), 0);
+        QTRY_COMPARE(block->property("segmentRanges").toList().size(), 0);
         QCOMPARE(m_controller->voicePlayback()->eventId(),
                  QStringLiteral("$unrelated"));
         QCOMPARE(m_controller->voicePlayback()->mediaKey(),

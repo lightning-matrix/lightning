@@ -116,6 +116,32 @@ public:
     {
         return m_result;
     }
+    Q_INVOKABLE QVariantList engines(const QString &) const
+    {
+        return {QVariantMap{{QStringLiteral("id"), QStringLiteral("mock")}}};
+    }
+    Q_INVOKABLE bool capabilityEnabled(const QString &) const { return true; }
+    Q_INVOKABLE QVariantList models(const QString &) const
+    {
+        if (m_routes.isEmpty())
+            return {};
+        return {QVariantMap{
+            {QStringLiteral("id"), QStringLiteral("en-de")},
+            {QStringLiteral("state"), QStringLiteral("installed")},
+            {QStringLiteral("compatibility"), QStringLiteral("ok")},
+            {QStringLiteral("pairs"), QVariantList{
+                QVariantMap{{QStringLiteral("source"), QStringLiteral("en")},
+                            {QStringLiteral("target"), QStringLiteral("de")}}
+            }}
+        }};
+    }
+    Q_INVOKABLE QStringList selectedModels(const QString &) const { return {}; }
+    Q_INVOKABLE QVariantMap importStatus(const QString &) const { return {}; }
+    Q_INVOKABLE QString pendingModel(const QString &) const { return {}; }
+    Q_INVOKABLE QString languageName(const QString &code, const QString &) const
+    {
+        return LocalizationManager::englishName(code);
+    }
     Q_INVOKABLE QVariantMap translationRoutes() const { return m_routes; }
     Q_INVOKABLE QString translationTarget() const { return m_target; }
     Q_INVOKABLE void setTranslationTarget(const QString &target)
@@ -487,12 +513,14 @@ private:
         m_engine = std::make_unique<QQmlApplicationEngine>();
         m_engine->rootContext()->setContextProperty(QStringLiteral("app"),
                                                     m_fakeApp.get());
-        m_engine->loadFromModule(QStringLiteral("MatrixClient"),
-                                 QStringLiteral("LocalAiTranslationOptions"));
+        m_engine->loadData(R"QML(
+import QtQuick
+import MatrixClient
+LocalAiCapabilityCard { capability: "translation" }
+)QML");
         QVERIFY(!m_engine->rootObjects().isEmpty());
         m_root = qobject_cast<QQuickItem *>(m_engine->rootObjects().first());
         QVERIFY(m_root);
-        m_root->setProperty("capability", QStringLiteral("translation"));
         m_window = std::make_unique<QQuickWindow>();
         m_window->resize(520, 480);
         m_root->setParentItem(m_window->contentItem());
@@ -644,6 +672,9 @@ private Q_SLOTS:
                          { QStringLiteral("target"), QStringLiteral("de") } },
             9);
 
+        auto *heading = findItem(m_root, QStringLiteral("localAiEngineLabel"));
+        QVERIFY(heading);
+        QVERIFY(QMetaObject::invokeMethod(heading, "click"));
         auto *text = findItem(m_root, QStringLiteral("localAiResultText"));
         auto *toggle = findItem(m_root,
                                 QStringLiteral("translationShowOriginalOnly"));
@@ -712,7 +743,9 @@ private Q_SLOTS:
         auto *combo = findItem(m_root,
                                QStringLiteral("translationDefaultTargetCombo"));
         QVERIFY(combo);
-        QVERIFY(!combo->property("enabled").toBool());
+        QVERIFY(!combo->isVisible());
+        auto *import = findItem(m_root, QStringLiteral("localAiImport_translation"));
+        QVERIFY(import && import->isVisible() && import->isEnabled());
     }
 
     void translatingKeepsTheOriginalAndPickerRerunUsesANewJob()
@@ -731,6 +764,9 @@ private Q_SLOTS:
             realResult().value(QStringLiteral("jobId")).toULongLong();
         QVERIFY(firstJob != 0);
 
+        auto *heading = findItem(row, QStringLiteral("localAiEngineLabel"));
+        QVERIFY(heading);
+        QVERIFY(QMetaObject::invokeMethod(heading, "click"));
         auto *label = findItem(row, QStringLiteral("translationLabel"));
         QVERIFY(label);
         QTRY_VERIFY(label->property("text").toString()

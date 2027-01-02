@@ -30,6 +30,7 @@ public:
     void setModel(Capability capability, const QString &modelId);
 
     QStringList selectedModels(Capability capability) const;
+    bool hasModelSelection(Capability capability) const;
     void setSelectedModels(Capability capability, const QStringList &modelIds);
 
     QString language(Capability capability) const;

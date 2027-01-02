@@ -989,6 +989,8 @@ set(APP_SOURCES
     src/models/MentionHighlighter.cpp
     src/models/ParagraphDirection.h
     src/models/ParagraphDirection.cpp
+    src/models/TranscriptTextFormat.h
+    src/models/TranscriptTextFormat.cpp
     src/models/QuoteBars.h
     src/models/QuoteBars.cpp
     src/models/MarkdownFormat.h
@@ -2884,8 +2886,10 @@ if(BUILD_TESTING)
         lightning_configure_qml_test(local-ai-settings-qml-test)
         target_include_directories(local-ai-settings-qml-test PRIVATE src)
         target_compile_definitions(local-ai-settings-qml-test PRIVATE
+            AI_MOCK_RUNTIME="$<TARGET_FILE:lightning-ai-mock>"
             QML_DIR="${CMAKE_CURRENT_SOURCE_DIR}/qml")
         target_link_libraries(local-ai-settings-qml-test PRIVATE Qt6::Test)
+        add_dependencies(local-ai-settings-qml-test lightning-ai-mock)
         add_test(NAME local-ai-settings-qml COMMAND local-ai-settings-qml-test)
         set_tests_properties(local-ai-settings-qml PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

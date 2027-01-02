@@ -101,6 +101,7 @@ public:
     Q_INVOKABLE QVariantList models(const QString &capability) const;
     Q_INVOKABLE void selectModel(const QString &capability, const QString &id);
     Q_INVOKABLE QString selectedModel(const QString &capability) const;
+    Q_INVOKABLE bool usesTranscriptionModel() const;
     Q_INVOKABLE int maxSelectedModels(const QString &capability) const;
     Q_INVOKABLE QStringList selectedModels(const QString &capability) const;
     Q_INVOKABLE bool setModelSelected(const QString &capability, const QString &id,
@@ -152,6 +153,8 @@ public:
                                   const QString &viewRootId);
     Q_INVOKABLE void setLabsVisible(bool visible);
     Q_INVOKABLE void downloadModel(const QString &modelId);
+    Q_INVOKABLE void chooseModel(const QString &capability, const QString &modelId);
+    Q_INVOKABLE QString pendingModel(const QString &capability) const;
     Q_INVOKABLE void cancelModelDownload(const QString &modelId);
     Q_INVOKABLE void removeModel(const QString &modelId);
     Q_INVOKABLE void importModel(const QUrl &localPath, const QString &capability);
@@ -161,6 +164,7 @@ public:
     Q_INVOKABLE QString translationTarget() const;
     Q_INVOKABLE void setTranslationTarget(const QString &language);
     Q_INVOKABLE QString modelAdmissionState(const QString &modelId) const;
+    Q_INVOKABLE QString languageName(const QString &code, const QString &uiLocale) const;
 
     quint64 submit(JobRequest request);
     // The generation predicate and bounded PCM producer must not reenter AI or
@@ -323,7 +327,9 @@ private:
     std::optional<ModelInfo> selectedInfo(Capability capability) const;
     std::optional<std::pair<EngineInfo, QString>> resolveSelection(Capability capability) const;
     bool hasEngineFor(Capability capability) const;
+    QList<ModelInfo> modelsFor(Capability capability) const;
     QList<ModelInfo> installedFor(Capability capability) const;
+    std::optional<ModelInfo> sharedDictationModel() const;
     bool resolveModels(const JobRequest &request, EngineInfo *engine,
                        QStringList *paths, QStringList *ids,
                        ErrorCode *error) const;
@@ -392,6 +398,8 @@ private:
         QString error;
     };
     QHash<Capability, ImportStatus> m_importStatus;
+    QHash<Capability, QString> m_pendingModelChoices;
+    QHash<QString, QString> m_downloadErrors;
     void keepModelChoice(const QString &newId);
     QHash<QString, ModelAdmission> m_modelAdmissions;
     QList<PrepareDescriptor> m_descriptors;
