@@ -27,6 +27,8 @@ private slots:
     void inventedReferencesNeverBecomeClaims();
     void mixedValidAndInvalidRefsKeepOnlyValid();
     void dedupesRefsAndKeepsFirstOrder();
+    void looseReferenceFormsAreUnderstood();
+    void aRepeatedLineIsKeptOnce();
     void dropsUncitedAndEmptyBulletLines();
     void ignoresPlainProseWithoutCounting();
     void stripsThinkingBlocksAndMarkup();
@@ -53,6 +55,32 @@ void SummaryParserTest::keepsOnlyAllowListedRefsInAppearanceOrder()
     QCOMPARE(parsed.claims.at(1).eventIds,
              QStringList{QStringLiteral("$e1")});
     QCOMPARE(parsed.droppedUncited, 0);
+}
+
+void SummaryParserTest::looseReferenceFormsAreUnderstood()
+{
+    const ParsedSummary parsed = parse(
+        QStringLiteral("- One [2].\n- Two [m1, m3]\n- Three [1 2]\n- Four [see m1]\n"),
+        sources());
+    QCOMPARE(int(parsed.claims.size()), 3);
+    QCOMPARE(parsed.claims.at(0).text, QStringLiteral("One."));
+    QCOMPARE(parsed.claims.at(0).eventIds, QStringList{QStringLiteral("$e2")});
+    QCOMPARE(parsed.claims.at(1).eventIds,
+             (QStringList{QStringLiteral("$e1"), QStringLiteral("$e3")}));
+    QCOMPARE(parsed.claims.at(2).eventIds,
+             (QStringList{QStringLiteral("$e1"), QStringLiteral("$e2")}));
+    QCOMPARE(parsed.droppedUncited, 1);
+}
+
+void SummaryParserTest::aRepeatedLineIsKeptOnce()
+{
+    QString output = QStringLiteral("- First [m1]\n");
+    for (int i = 0; i < 30; ++i)
+        output += QStringLiteral("- The fix is available [m2]\n");
+    output += QStringLiteral("- Last [m3]\n");
+    const ParsedSummary parsed = parse(output, sources());
+    QCOMPARE(int(parsed.claims.size()), 3);
+    QCOMPARE(parsed.claims.at(2).text, QStringLiteral("Last"));
 }
 
 void SummaryParserTest::inventedReferencesNeverBecomeClaims()
@@ -197,7 +225,7 @@ void SummaryParserTest::hugeModelOutputIsBounded()
 {
     QString manyLines;
     for (int i = 0; i < 20000; ++i)
-        manyLines += QStringLiteral("- repeated claim [m1][m2]\n");
+        manyLines += QStringLiteral("- claim %1 [m1][m2]\n").arg(i);
     const ParsedSummary capped = parse(manyLines, sources());
     QCOMPARE(int(capped.claims.size()), 8);
     QCOMPARE(capped.droppedUncited, 0);

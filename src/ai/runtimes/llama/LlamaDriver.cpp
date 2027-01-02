@@ -255,6 +255,11 @@ public:
                 *errorId = QStringLiteral("engine_failed");
             return false;
         }
+        // Without it a small model repeats one line until the limit.
+        llama_sampler_chain_add(
+            m_sampler, llama_sampler_init_penalties(
+                           llama_vocab_n_tokens(llama_model_get_vocab(m_model)),
+                           256, 1.1f, 0.0f, 0.0f));
         if (params.temperature <= 0.0) {
             llama_sampler_chain_add(m_sampler, llama_sampler_init_greedy());
         } else {

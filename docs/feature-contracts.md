@@ -5588,7 +5588,7 @@ media becomes a placeholder and a poll becomes its question. Missing history
 is counted, not hidden: a scope starting at the oldest loaded row without
 knowing the room start, and Unread without a loaded read marker, say so.
 
-The prompt is fixed instructions followed by a delimited data block; delimiter
+The prompt is a delimited data block followed by fixed instructions; delimiter
 sequences, `[mN]` tokens, control characters and newlines inside message text
 and speaker names are neutralised and speakers capped. The prompt is not a
 safety boundary.

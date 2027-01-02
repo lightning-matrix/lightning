@@ -308,7 +308,8 @@ void SummaryController::begin(const Request &request)
     job.source.contentHash = joinContentHash(set);
     job.params.insert(QStringLiteral("maxTokens"), 512);
     job.params.insert(QStringLiteral("temperature"), 0.2);
-    job.payload = buildPrompt(set).toUtf8();
+    job.payload = buildPrompt(set, 8, m_engine.language ? m_engine.language()
+                                                       : QString()).toUtf8();
     job.payloadInfo.insert(QStringLiteral("kind"), QStringLiteral("text"));
 
     const int items = set.items.size();
@@ -460,7 +461,7 @@ void SummaryController::onJobResult(const lightning::ai::JobResult &result)
 
     const ParsedSummary parsed = parse(result.text, m_refToEventId);
     if (parsed.claims.isEmpty()) {
-        fail(tr("The model gave no statements that point to a message."));
+        fail(tr("This model did not manage a summary that points to the messages. Try another model."));
         return;
     }
 
@@ -492,7 +493,7 @@ void SummaryController::onJobResult(const lightning::ai::JobResult &result)
             m_claims.append(stored);
     }
     if (m_claims.isEmpty()) {
-        fail(tr("The model gave no statements that point to a message."));
+        fail(tr("This model did not manage a summary that points to the messages. Try another model."));
         return;
     }
 

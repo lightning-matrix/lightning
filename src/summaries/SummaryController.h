@@ -27,6 +27,8 @@ struct SummaryEngine {
     std::function<quint64(const lightning::ai::JobRequest &)> submit;
     std::function<void(quint64)> cancel;
     std::function<void()> openModelSettings;
+    // English name of the interface language.
+    std::function<QString()> language;
 };
 
 class SummaryController : public QObject

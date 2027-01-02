@@ -517,8 +517,8 @@ void SummaryControllerTest::zeroClaimsFails()
     f.deliver(QStringLiteral("No references here.\n"));
     QCOMPARE(f.controller.state(), QStringLiteral("failed"));
     QCOMPARE(f.controller.result().value(QStringLiteral("error")).toString(),
-             QStringLiteral("The model gave no statements that point to a "
-                            "message."));
+             QStringLiteral("This model did not manage a summary that points to "
+                            "the messages. Try another model."));
 }
 
 void SummaryControllerTest::regenerateSubmitsCurrentSourceAgain()

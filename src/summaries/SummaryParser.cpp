@@ -90,30 +90,53 @@ bool takeBullet(const QString &line, QString *rest)
     return true;
 }
 
+// The references of one bracket: "m2", "2", "m2, m5" or "m2 m5". Empty when it
+// holds anything else, which is then ordinary text.
+QStringList refsInBracket(const QString &inside)
+{
+    QStringList refs;
+    for (qsizetype i = 0; i < inside.size();) {
+        if (inside.at(i).isSpace() || inside.at(i) == QLatin1Char(',')) {
+            ++i;
+            continue;
+        }
+        if (inside.at(i) == QLatin1Char('m'))
+            ++i;
+        const qsizetype first = i;
+        while (i < inside.size() && isAsciiDigit(inside.at(i)))
+            ++i;
+        if (i == first
+            || (i < inside.size() && !inside.at(i).isSpace()
+                && inside.at(i) != QLatin1Char(',')))
+            return {};
+        refs.append(QLatin1Char('m') + inside.mid(first, i - first));
+    }
+    return refs;
+}
+
 void takeRefs(const QString &input,
               const QHash<QString, QString> &refToEventId,
               QStringList *eventIds, QSet<QString> *seenRefs, QString *rest)
 {
     rest->reserve(input.size());
     for (qsizetype i = 0; i < input.size();) {
-        if (input.at(i) == QLatin1Char('[') && i + 2 < input.size()
-            && input.at(i + 1) == QLatin1Char('m')) {
-            qsizetype j = i + 2;
-            while (j < input.size() && isAsciiDigit(input.at(j)))
-                ++j;
-            if (j > i + 2 && j < input.size()
-                && input.at(j) == QLatin1Char(']')) {
-                const QString ref = input.mid(i + 1, j - i - 1);
-                if (!seenRefs->contains(ref)) {
+        if (input.at(i) == QLatin1Char('[')) {
+            const qsizetype length = QStringView(input).mid(i, 64).indexOf(QLatin1Char(']'));
+            const qsizetype close = length < 0 ? -1 : i + length;
+            const QStringList refs = close < 0
+                ? QStringList{} : refsInBracket(input.mid(i + 1, close - i - 1));
+            if (!refs.isEmpty()) {
+                for (const QString &ref : refs) {
+                    if (seenRefs->contains(ref))
+                        continue;
                     const auto it = refToEventId.constFind(ref);
-                    if (it != refToEventId.constEnd()) {
-                        seenRefs->insert(ref);
-                        if (!it.value().isEmpty()
-                            && !eventIds->contains(it.value()))
-                            eventIds->append(it.value());
-                    }
+                    if (it == refToEventId.constEnd())
+                        continue;
+                    seenRefs->insert(ref);
+                    if (!it.value().isEmpty() && !eventIds->contains(it.value()))
+                        eventIds->append(it.value());
                 }
-                i = j + 1;
+                i = close + 1;
                 continue;
             }
         }
@@ -212,11 +235,22 @@ ParsedSummary parse(const QString &raw,
         takeRefs(afterBullet, refToEventId, &eventIds, &seenRefs,
                  &withoutRefs);
 
-        const QString text = capText(removeMarkup(withoutRefs));
+        QString claimText = removeMarkup(withoutRefs);
+        // "Moved to Friday [m2]." leaves a space before the full stop.
+        if (claimText.size() > 2 && claimText.back().isPunct()
+            && claimText.at(claimText.size() - 2).isSpace())
+            claimText.remove(claimText.size() - 2, 1);
+        const QString text = capText(claimText);
         if (eventIds.isEmpty() || text.isEmpty()) {
             ++result.droppedUncited;
             continue;
         }
+        // A small model can get stuck on one line.
+        bool repeated = false;
+        for (const Claim &claim : std::as_const(result.claims))
+            repeated = repeated || claim.text.compare(text, Qt::CaseInsensitive) == 0;
+        if (repeated)
+            continue;
         result.claims.append(Claim{text, eventIds});
     }
     return result;

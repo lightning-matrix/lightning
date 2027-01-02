@@ -8087,6 +8087,12 @@ QObject *AppController::summaries()
         engine.openModelSettings = [this] {
             showSettingsSection(QStringLiteral("labs"));
         };
+        engine.language = [this]() -> QString {
+            return m_localization
+                ? QLocale::languageToString(
+                      QLocale(m_localization->effectiveLanguage()).language())
+                : QString();
+        };
         m_summaries->setEngine(engine);
 
         connect(this, &AppController::focusedPaneChanged, m_summaries.get(),
