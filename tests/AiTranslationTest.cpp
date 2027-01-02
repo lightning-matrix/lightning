@@ -4,6 +4,7 @@
 #include "ai/AiRuntimeClient.h"
 #include "ai/AiSettings.h"
 #include "ai/AiTypes.h"
+#include "ai/LanguageGuess.h"
 #include "ai/TranscriptionPreparer.h"
 #include "ai/TranslationPreparer.h"
 #include "matrix/MatrixClient.h"
@@ -598,7 +599,7 @@ private Q_SLOTS:
         QCOMPARE(prepareSource(roomTwo, eventTwo,
                                { { QStringLiteral("target"),
                                    QStringLiteral("fr") } }),
-                 QStringLiteral("de"));
+                 QStringLiteral("en"));
 
         settings.sync();
         QCOMPARE(settings.allKeys(), keysBefore);
@@ -606,6 +607,84 @@ private Q_SLOTS:
             QVERIFY(!key.endsWith(QStringLiteral("/source")));
             QVERIFY(settings.value(key).toString() != m_room);
         }
+    }
+
+    void guessesTheLanguage_data()
+    {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QString>("language");
+        const auto row = [](const char *name, const char *text, const char *language) {
+            QTest::newRow(name) << QString::fromUtf8(text) << QString::fromLatin1(language);
+        };
+        row("en", "The weather is beautiful today and we are going to the lake.", "en");
+        row("en-short", "can you send me the log", "en");
+        row("de", "Kannst du mir bitte die Datei schicken?", "de");
+        row("fr", "Tu peux m'envoyer le fichier ?", "fr");
+        row("es", "¿Puedes enviarme el archivo?", "es");
+        row("it", "Mi puoi mandare il file?", "it");
+        row("pt", "Não sei se é possível", "pt");
+        row("nl", "Kun je me het bestand sturen?", "nl");
+        row("lt", "Ar gali man atsiųsti failą?", "lt");
+        row("lv", "Vai vari man atsūtīt failu?", "lv");
+        row("et", "Ma ei tea kas see on võimalik", "et");
+        row("fi", "En tiedä onko se mahdollista", "fi");
+        row("sv", "Jag vet inte om det är möjligt", "sv");
+        row("pl", "Nie wiem czy to możliwe", "pl");
+        row("cs", "Dnes je krásné počasí a jedeme s dětmi k jezeru.", "cs");
+        row("tr", "Bu mümkün mü bilmiyorum", "tr");
+        row("ru", "Сегодня прекрасная погода, и мы едем на озеро.", "ru");
+        row("uk", "Сьогодні чудова погода, і ми їдемо на озеро.", "uk");
+        row("ja", "今日は天気がいいので、湖に行きます。", "ja");
+        row("zh", "今天天气很好，我们要带孩子去湖边。", "zh");
+        row("ko", "오늘 날씨가 좋아서 호수에 갑니다.", "ko");
+        row("he", "מזג האוויר יפה היום", "he");
+        row("ar", "الطقس جميل اليوم", "ar");
+        row("link", "check https://example.org/de/das-ist and tell me what you think", "en");
+        row("unknown-short", "hello world", "");
+        row("unknown-danish", "Vejret er smukt i dag, og vi tager til søen", "");
+        row("no-letters", "12:30 🎉", "");
+    }
+
+    void guessesTheLanguage()
+    {
+        QFETCH(QString, text);
+        QFETCH(QString, language);
+        QCOMPARE(lightning::ai::guessLanguage(text), language);
+    }
+
+    void writtenLanguageDecidesTheDirection()
+    {
+        writeModel(QStringLiteral("fi-en"), QStringLiteral("A"),
+                   { { QStringLiteral("fi"), QStringLiteral("en") } });
+        makeController();
+        setEvent(textEvent(QStringLiteral("The weather is beautiful today and we are going out.")));
+
+        QString direction;
+        ErrorCode error = ErrorCode::None;
+        const auto prepare = [&] {
+            direction.clear();
+            makePreparer()->prepare(
+                m_room, m_event, {},
+                [&](std::optional<JobRequest> request, ErrorCode result) {
+                    error = result;
+                    if (request)
+                        direction = request->params.value(QStringLiteral("source")).toString()
+                            + u'>' + request->params.value(QStringLiteral("target")).toString();
+                });
+        };
+        prepare();
+        QCOMPARE(direction, QString());
+        QCOMPARE(error, ErrorCode::UnsupportedLanguage);
+
+        writeModel(QStringLiteral("en-de"), QStringLiteral("B"),
+                   { { QStringLiteral("en"), QStringLiteral("de") } });
+        makeController();
+        prepare();
+        QCOMPARE(direction, QStringLiteral("en>de"));
+
+        setEvent(textEvent(QStringLiteral("En tiedä onko se mahdollista")));
+        prepare();
+        QCOMPARE(direction, QStringLiteral("fi>en"));
     }
 
     void passesOrderedModelIdsAndExplicitLanguages()

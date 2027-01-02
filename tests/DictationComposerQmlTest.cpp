@@ -149,7 +149,7 @@ ApplicationWindow {
 
     LocalAiDictationOptions {
         objectName: "dictationOptions"
-        capability: "dictation"
+        card: ({ ai: app.ai, selected: ["m"], modelById: id => ({ languages: ["de", "fr"] }), languageName: code => code })
         anchors.fill: parent
     }
 }

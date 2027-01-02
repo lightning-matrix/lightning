@@ -53,7 +53,9 @@ public:
     QJsonObject helloValue(const QStringList &capabilities = {}) const
     {
         QJsonArray caps;
-        const QStringList listed = capabilities.isEmpty()
+        const QStringList listed = capabilities.isEmpty() && engineId == QLatin1String("bergamot")
+            ? QStringList{ QStringLiteral("translation") }
+            : capabilities.isEmpty()
             ? QStringList{ QStringLiteral("transcription"), QStringLiteral("ocr"),
                            QStringLiteral("translation"), QStringLiteral("dictation"),
                            QStringLiteral("summarization") }

@@ -1481,6 +1481,8 @@ if(LIGHTNING_ENABLE_LOCAL_AI)
         src/ai/DictationAudioInput.cpp
         src/ai/UtteranceSegmenter.h
         src/ai/UtteranceSegmenter.cpp
+        src/ai/LanguageGuess.h
+        src/ai/LanguageGuess.cpp
         src/ai/TranslationPairs.h
         src/ai/TranslationPairs.cpp
         src/ai/TranslationPreparer.h

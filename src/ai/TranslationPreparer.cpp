@@ -1,6 +1,7 @@
 #include "ai/TranslationPreparer.h"
 
 #include "ai/AiSettings.h"
+#include "ai/LanguageGuess.h"
 #include "ai/TranslationPairs.h"
 #include "i18n/LocalizationManager.h"
 #include "matrix/MatrixClient.h"
@@ -36,6 +37,34 @@ QString scopeKey(const JobSource &source)
 bool sameLanguage(const QString &a, const QString &b)
 {
     return a.compare(b, Qt::CaseInsensitive) == 0;
+}
+
+QString baseLanguage(const QString &code)
+{
+    return code.section(u'-', 0, 0).section(u'_', 0, 0).toLower();
+}
+
+// The installed code for a guessed language, such as "zh-Hans" for "zh".
+QString installedSource(const QList<ModelInfo> &installed, const QString &guess)
+{
+    for (const ModelInfo &model : installed) {
+        for (const auto &pair : model.languagePairs) {
+            if (baseLanguage(pair.first) == guess)
+                return pair.first;
+        }
+    }
+    return guess;
+}
+
+QString otherTarget(const QList<ModelInfo> &installed, const QString &source)
+{
+    for (const ModelInfo &model : installed) {
+        for (const auto &pair : model.languagePairs) {
+            if (sameLanguage(pair.first, source))
+                return pair.second;
+        }
+    }
+    return {};
 }
 
 } // namespace
@@ -175,11 +204,14 @@ QString TranslationPreparer::defaultTarget() const
 QString TranslationPreparer::firstInstalledSource(
     const QList<ModelInfo> &installed, const QString &target) const
 {
-    for (const ModelInfo &model : installed) {
-        for (const auto &pair : model.languagePairs) {
-            const QString source = pair.first.trimmed();
-            if (!source.isEmpty() && !sameLanguage(source, target))
-                return source;
+    for (const bool direct : {true, false}) {
+        for (const ModelInfo &model : installed) {
+            for (const auto &pair : model.languagePairs) {
+                const QString source = pair.first.trimmed();
+                if (!source.isEmpty() && !sameLanguage(source, target)
+                    && (!direct || sameLanguage(pair.second, target)))
+                    return source;
+            }
         }
     }
     return {};
@@ -263,7 +295,7 @@ void TranslationPreparer::prepareInternal(
         params.value(QStringLiteral("source")).toString().trimmed();
     const QString requestedTarget =
         params.value(QStringLiteral("target")).toString().trimmed();
-    const QString target =
+    QString target =
         requestedTarget.isEmpty() ? defaultTarget() : requestedTarget;
     if (target.isEmpty()) {
         done(std::nullopt, ErrorCode::UnsupportedLanguage);
@@ -271,8 +303,15 @@ void TranslationPreparer::prepareInternal(
     }
 
     const QList<ModelInfo> installed = installedModels();
-    QString source = chooseSource(accountId, roomId, requestedSource, target,
-                                  installed);
+    const QString guess =
+        requestedSource.isEmpty() ? guessLanguage(text) : QString();
+    QString source = guess.isEmpty()
+        ? chooseSource(accountId, roomId, requestedSource, target, installed)
+        : installedSource(installed, guess);
+    if (!guess.isEmpty() && requestedTarget.isEmpty()
+        && baseLanguage(target) == guess) {
+        target = otherTarget(installed, source);
+    }
     if (source.isEmpty()) {
         done(std::nullopt, ErrorCode::UnsupportedLanguage);
         return;
@@ -280,7 +319,7 @@ void TranslationPreparer::prepareInternal(
 
     TranslationPairPlan plan =
         TranslationPairs::resolve(installed, source, target);
-    if (!plan.usable() && requestedSource.isEmpty()) {
+    if (!plan.usable() && requestedSource.isEmpty() && guess.isEmpty()) {
         const QString fallback = firstInstalledSource(installed, target);
         if (!fallback.isEmpty() && !sameLanguage(fallback, source)) {
             source = fallback;
@@ -299,7 +338,8 @@ void TranslationPreparer::prepareInternal(
         && m_roomSource.size() >= kMaxRememberedRooms) {
         m_roomSource.clear();
     }
-    m_roomSource.insert(roomKey, plan.source);
+    if (!requestedSource.isEmpty())
+        m_roomSource.insert(roomKey, plan.source);
     const QString revision =
         revisionFor(info, accountId, roomId, scope);
     JobRequest request;

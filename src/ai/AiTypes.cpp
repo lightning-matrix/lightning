@@ -183,6 +183,9 @@ QString errorText(ErrorCode error, Capability capability)
         return translated(
             QT_TRANSLATE_NOOP("Ai", "This file format is not supported."));
     case ErrorCode::UnsupportedLanguage:
+        if (capability == Capability::Translation)
+            return translated(QT_TRANSLATE_NOOP(
+                "Ai", "No language pair for this message. Add one in Settings › Labs › Local AI."));
         return translated(QT_TRANSLATE_NOOP(
             "Ai", "The selected model does not support this language."));
     case ErrorCode::InputTooLarge:

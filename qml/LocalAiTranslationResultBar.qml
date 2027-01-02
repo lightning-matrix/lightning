@@ -78,6 +78,10 @@ ColumnLayout {
     }
 
     function languageName(code) {
+        if (ai && typeof ai.languageName === "function" && typeof app !== "undefined") {
+            var shown = app.localization ? app.localization.effectiveLanguage : ""
+            return ai.languageName(code, shown || AppLocale.name)
+        }
         var loc = null
         if (typeof app !== "undefined" && app && app.localization)
             loc = app.localization
