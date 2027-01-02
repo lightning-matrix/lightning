@@ -1,6 +1,7 @@
 #include "ai/AiCatalog.h"
 
 #include "ai/AiLog.h"
+#include "ai/runtimes/bergamot/BergamotFiles.h"
 
 #include <QDir>
 #include <QFile>
@@ -9,6 +10,8 @@
 #include <QRegularExpression>
 #include <QSet>
 #include <QUrl>
+
+#include <limits>
 
 namespace lightning::ai {
 
@@ -231,6 +234,8 @@ std::optional<CatalogEntry> AiCatalog::parseEntry(const QJsonObject &object,
     const QJsonArray files = object.value(QStringLiteral("files")).toArray();
     if (files.isEmpty())
         return reject("no files");
+    QStringList names;
+    qint64 storageBytes = 0;
     for (const QJsonValue &value : files) {
         const QJsonObject fileObject = value.toObject();
         CatalogFile file;
@@ -258,6 +263,26 @@ std::optional<CatalogEntry> AiCatalog::parseEntry(const QJsonObject &object,
             return reject("missing file name");
         if (!isSafePathComponent(file.name))
             return reject("unsafe file name");
+        if (names.contains(file.name, Qt::CaseInsensitive))
+            return reject("duplicate file name");
+        const QJsonValue compression = fileObject.value(QStringLiteral("compression"));
+        const QJsonValue unpackedSize = fileObject.value(QStringLiteral("unpackedSize"));
+        const QJsonValue unpackedHash = fileObject.value(QStringLiteral("unpackedSha256"));
+        if (!compression.isUndefined()) {
+            if (compression.toString() != QLatin1String("gzip"))
+                return reject("unsupported compression");
+            file.gzip = GzipIntegrity{unpackedSize.toInteger(), unpackedHash.toString()};
+            if (file.gzip->size <= 0 || !isValidSha256(file.gzip->sha256))
+                return reject("invalid unpacked integrity");
+        } else if (!unpackedSize.isUndefined() || !unpackedHash.isUndefined()) {
+            return reject("missing compression");
+        }
+        for (const qint64 size : {file.size, file.gzip ? file.gzip->size : 0}) {
+            if (size > std::numeric_limits<qint64>::max() - storageBytes)
+                return reject("files too large");
+            storageBytes += size;
+        }
+        names.append(file.name);
         entry.files.append(file);
     }
 
@@ -267,6 +292,15 @@ std::optional<CatalogEntry> AiCatalog::parseEntry(const QJsonObject &object,
         if (pair.size() != 2)
             continue;
         entry.languagePairs.append({pair.at(0).toString(), pair.at(1).toString()});
+    }
+    if (entry.format == QLatin1String("bergamot")) {
+        const bergamot::BergamotFiles bundle(names);
+        if (!bundle.missingFile().isEmpty())
+            return reject("incomplete Bergamot bundle");
+        if (entry.languagePairs.isEmpty()
+            || entry.languagePairs.first().first.isEmpty()
+            || entry.languagePairs.first().second.isEmpty())
+            return reject("missing translation direction");
     }
 
     return entry;

@@ -23,6 +23,68 @@
       "languagePairs": [],
       "minEngineVersion": "1.0.0",
       "recommended": true
+    },
+    {
+      "id": "mock-bergamot-gzip",
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "format": "bergamot",
+      "displayName": "Bergamot fixture",
+      "publisher": "Lightning tests",
+      "license": "MIT",
+      "files": [
+        {
+          "name": "model.enja.intgemm.alphas.bin",
+          "url": "https://example.org/model.enja.intgemm.alphas.bin.gz",
+          "size": 28,
+          "sha256": "27e8b4223c7ac1a793f0703a53acfb04c3b639e3c184ffb61293bf7f91271cb5",
+          "compression": "gzip",
+          "unpackedSize": 5,
+          "unpackedSha256": "9372c470eeadd5ecd9c3c74c2b3cb633f8e2f2fad799250a0f70d652b6b825e4"
+        },
+        {
+          "name": "lex.50.50.enja.s2t.bin",
+          "url": "https://example.org/lex.50.50.enja.s2t.bin.gz",
+          "size": 26,
+          "sha256": "748db55fb14810d18778b42c6641ba2c2ae60b677d05f2bb1b33650cdfb48039",
+          "compression": "gzip",
+          "unpackedSize": 3,
+          "unpackedSha256": "15e38a21669d3adcc72ba29565a688f5fe3d9e438361a844121578e13ec395d1"
+        },
+        {
+          "name": "srcvocab.enja.spm",
+          "url": "https://example.org/srcvocab.enja.spm.gz",
+          "size": 29,
+          "sha256": "ef3ddae7f667426ea9b31ad22abfde77f31c474ad6f61fe1a2ee8ca03be81c14",
+          "compression": "gzip",
+          "unpackedSize": 6,
+          "unpackedSha256": "41cf6794ba4200b839c53531555f0f3998df4cbb01a4d5cb0b94e3ca5e23947d"
+        },
+        {
+          "name": "trgvocab.enja.spm",
+          "url": "https://example.org/trgvocab.enja.spm.gz",
+          "size": 29,
+          "sha256": "205cde8e090c39ba4b4b1255a745d032ebced5992183d51357a11bc49fde80e7",
+          "compression": "gzip",
+          "unpackedSize": 6,
+          "unpackedSha256": "34a04005bcaf206eec990bd9637d9fdb6725e0a0c0d4aebf003f17f4c956eb5c"
+        }
+      ],
+      "allowedHosts": [
+        "example.org"
+      ],
+      "languages": [
+        "en",
+        "ja"
+      ],
+      "languagePairs": [
+        [
+          "en",
+          "ja"
+        ]
+      ]
     }
   ]
 }

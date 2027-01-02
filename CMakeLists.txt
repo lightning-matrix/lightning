@@ -71,7 +71,7 @@ find_package(OpenSSL 3.0 REQUIRED COMPONENTS Crypto)
 
 # zlib for the updater's ZIP reader (portable archives are deflated). Must be
 # found before the test targets so updater-zip-safety-test covers inflate.
-# Optional: without it, deflated entries are refused with a typed error.
+# Model downloads and imports use the same optional zlib as the ZIP reader.
 find_package(ZLIB)
 
 # The install/package type this build will report to the updater. Packaging
@@ -2093,6 +2093,9 @@ function(_lightning_configure_qml_module target _scope)
         target_link_libraries(${target} ${_scope} ZLIB::ZLIB)
         target_compile_definitions(${target} ${_scope}
             LIGHTNING_UPDATER_HAVE_ZLIB=1)
+        if(LIGHTNING_ENABLE_LOCAL_AI)
+            target_compile_definitions(${target} ${_scope} LIGHTNING_AI_HAVE_ZLIB=1)
+        endif()
     endif()
     # The X11 share fallback needs a screen's native rectangle, which no public
     # Qt API gives: QScreen::geometry() scales only the size and

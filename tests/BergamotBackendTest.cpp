@@ -228,6 +228,7 @@ class BergamotBackendTest : public QObject
 private Q_SLOTS:
     void helloReportsTranslationCapability();
     void probeAcceptsCompleteModelDir();
+    void probeAndLoadSplitVocabularies();
     void probeRejectsIncompleteModelDir_data();
     void probeRejectsIncompleteModelDir();
     void probeRejectsModelWithoutManifest();
@@ -317,6 +318,32 @@ void BergamotBackendTest::probeAcceptsCompleteModelDir()
         probe.value(QStringLiteral("languagePairs")).toArray().first().toArray();
     QCOMPARE(pair.at(0).toString(), QStringLiteral("de"));
     QCOMPARE(pair.at(1).toString(), QStringLiteral("en"));
+}
+
+void BergamotBackendTest::probeAndLoadSplitVocabularies()
+{
+    QTemporaryDir temp;
+    QVERIFY(temp.isValid());
+    const QString dir = temp.filePath(QStringLiteral("enja"));
+    QVERIFY(writeModel(dir, QStringLiteral("en-ja"), QStringLiteral("en"), QStringLiteral("ja")));
+    const QDir bundle(dir);
+    QVERIFY(QFile::remove(bundle.filePath(QStringLiteral("vocab.enja.spm"))));
+    const QString source = bundle.filePath(QStringLiteral("srcvocab.enja.spm"));
+    const QString target = bundle.filePath(QStringLiteral("trgvocab.enja.spm"));
+    QVERIFY(writeFile(source, QByteArrayLiteral("source vocabulary")));
+
+    const auto state = std::make_shared<FakeState>();
+    BergamotBackend backend([state] {
+        return std::make_unique<FakeTranslationEngine>(state);
+    });
+    QVERIFY(!backend.probe(dir, Capability::Translation).value(QStringLiteral("ok")).toBool());
+    QVERIFY(writeFile(target, QByteArrayLiteral("target vocabulary")));
+    QVERIFY(backend.probe(dir, Capability::Translation).value(QStringLiteral("ok")).toBool());
+    QString error;
+    QVERIFY2(backend.load(dir, Capability::Translation, 1, &error), qPrintable(error));
+    backend.unload();
+    QVERIFY(QFile::remove(source));
+    QVERIFY(!backend.probe(dir, Capability::Translation).value(QStringLiteral("ok")).toBool());
 }
 
 void BergamotBackendTest::probeRejectsIncompleteModelDir_data()

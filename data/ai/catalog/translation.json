@@ -1,3 +1,2295 @@
 {
-  "models": []
+  "models": [
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.aren.s2t.bin",
+          "sha256": "59335a02934f19f5e9bf171de9db8b73b5e95a69dce03a7d2fe6e9e43e3f849e",
+          "size": 2259861,
+          "unpackedSha256": "4b45f14dbea40d368093a13563fc1ca48457ee70c1291c82b206f3baff210081",
+          "unpackedSize": 4627200,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ar-en/retrain_base-memory_X9fDxFreTOCslPKzb1CXTg/exported/lex.50.50.aren.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.aren.intgemm.alphas.bin",
+          "sha256": "31e032a402a8463a1e19c8e355529f73c0732926b22b1eadc8bade39ecc23a80",
+          "size": 23224456,
+          "unpackedSha256": "7b7af0282dc5f4d8805b9a298c2fa828967e3f09ca10f1942ebeea0b2cfc12fa",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ar-en/retrain_base-memory_X9fDxFreTOCslPKzb1CXTg/exported/model.aren.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.aren.spm",
+          "sha256": "c379c52857c2f0886ae52a255ac770e5992524782ee20bb0966deca079e9595f",
+          "size": 416700,
+          "unpackedSha256": "51b4ee3f828d10015464523d0b4f5a6c086b0b2a9bde716a581001cf6c260366",
+          "unpackedSize": 860035,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ar-en/retrain_base-memory_X9fDxFreTOCslPKzb1CXTg/exported/vocab.aren.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-ar-en-base-memory",
+      "languagePairs": [
+        [
+          "ar",
+          "en"
+        ]
+      ],
+      "languages": [
+        "ar",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.csen.s2t.bin",
+          "sha256": "ab2d7fdd47fab92bf27b80cdb32d5ec6820f784127e7c0d080ffe8005a6b58cc",
+          "size": 2493702,
+          "unpackedSha256": "eba6bd9575251525f1941640ea0b6527a06e72a46421579eafea04d635ee20a8",
+          "unpackedSize": 4990588,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/cs-en/retrain_hr_EwWhUov8TP6D_oolATvbUA/exported/lex.50.50.csen.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.csen.intgemm.alphas.bin",
+          "sha256": "b3a43eedf9ed1dc250ea44aaea3740c9e032a606eaae0e80ae5702f418b056f3",
+          "size": 22830296,
+          "unpackedSha256": "c815273b31074492eaab0ccd78d33d7ac16f94088707ab2492abaedcb9ee0b75",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/cs-en/retrain_hr_EwWhUov8TP6D_oolATvbUA/exported/model.csen.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.csen.spm",
+          "sha256": "6c35be6ead9eddbc2c2bda2a059c9cb91690314c15139b347d8e1f79a318f973",
+          "size": 412691,
+          "unpackedSha256": "ee4b8ce15c8e1237c5f7a2d04741341beb0a5d5c09820f7ec08f13ee2b212755",
+          "unpackedSize": 815154,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/cs-en/retrain_hr_EwWhUov8TP6D_oolATvbUA/exported/vocab.csen.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-cs-en-base-memory",
+      "languagePairs": [
+        [
+          "cs",
+          "en"
+        ]
+      ],
+      "languages": [
+        "cs",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.deen.s2t.bin",
+          "sha256": "231e9caf62e0e867775d5f4c1f4cfae21e37c70d9bf2bd628fa468aeeb2ba869",
+          "size": 2626658,
+          "unpackedSha256": "113b98460468360cca68c042e1cddf49c4e1931cbb975ed04349c9a3bd607010",
+          "unpackedSize": 4945796,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/de-en/retrain_hr2_WZOW24i4QJmIib61LeHfwg/exported/lex.50.50.deen.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.deen.intgemm.alphas.bin",
+          "sha256": "38b245bcfc23f6d61fd98a187436ea1320a38f41896df411b103df3e83f51681",
+          "size": 22403755,
+          "unpackedSha256": "3e6f7c2c2425d10824797270b382bee718ff34af2cab9308841c82ca46dc6f20",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/de-en/retrain_hr2_WZOW24i4QJmIib61LeHfwg/exported/model.deen.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.deen.spm",
+          "sha256": "88dcd7fdbf20dc60837ce837244d0d55b20f7079f2cbd2ba8e63530632028310",
+          "size": 413879,
+          "unpackedSha256": "69f730becafa48e3bb2c244eab66456877c08959a02f2bd5519b5a3088b62f9c",
+          "unpackedSize": 810073,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/de-en/retrain_hr2_WZOW24i4QJmIib61LeHfwg/exported/vocab.deen.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-de-en-base-memory",
+      "languagePairs": [
+        [
+          "de",
+          "en"
+        ]
+      ],
+      "languages": [
+        "de",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.enar.s2t.bin",
+          "sha256": "b7466406d7f5e0c493bc65dc7de221aa3e6cd7f95c6fc7dd1e73759520c937ac",
+          "size": 1639219,
+          "unpackedSha256": "2b7194817c5dd9225ca90c0d908cc92e1d6d1f45625781a5feb037ac568d6a61",
+          "unpackedSize": 3139692,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-ar/retrain_base-memory_G3CmhwG_TZext3cys-udHg/exported/lex.50.50.enar.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.enar.intgemm.alphas.bin",
+          "sha256": "88e85e33403cda6b1a529f32dc30c0977a4234285d6f8340e0d630da21b176e5",
+          "size": 22857819,
+          "unpackedSha256": "ae659d7045fc2e5d6ba50583586a5d94ee4358d92c019847e37b57a0e627faa8",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-ar/retrain_base-memory_G3CmhwG_TZext3cys-udHg/exported/model.enar.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.enar.spm",
+          "sha256": "3a4b9e81c0f73ef8ed02c254b3ae99d64f8265afa54a6b838a0870bb4f9d0369",
+          "size": 418930,
+          "unpackedSha256": "8d93c54aa5e2044c416ec680b5ff9af0227bd698521666e8b1a1ea1b041fbae8",
+          "unpackedSize": 863591,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-ar/retrain_base-memory_G3CmhwG_TZext3cys-udHg/exported/vocab.enar.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-ar-base-memory",
+      "languagePairs": [
+        [
+          "en",
+          "ar"
+        ]
+      ],
+      "languages": [
+        "en",
+        "ar"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.encs.s2t.bin",
+          "sha256": "e5e54ed7488b5beafef1947788534b6e3919ebe658d0a432ef00962bac1769ff",
+          "size": 1896925,
+          "unpackedSha256": "699b9b59fe3acbcddf831380024b2e139f2cbe225dce96d59ade2b159318f58b",
+          "unpackedSize": 3572436,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-cs/retrain_hr_F_JF0vqvSjSwn3caQQcicA/exported/lex.50.50.encs.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.encs.intgemm.alphas.bin",
+          "sha256": "363519c1560786f8c9c85737431ec61c770623b1ee99dff7b154019ab202d8d9",
+          "size": 23192301,
+          "unpackedSha256": "1d7855f91c3e2b8ef79fbea62707d46ceb8a1ad01834ef6dd500f32a7006cc2c",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-cs/retrain_hr_F_JF0vqvSjSwn3caQQcicA/exported/model.encs.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.encs.spm",
+          "sha256": "842c1396415257eb864d1ce4722eece82f024a23ecdc4e1be5defcdf6b6d2c0e",
+          "size": 412691,
+          "unpackedSha256": "ee4b8ce15c8e1237c5f7a2d04741341beb0a5d5c09820f7ec08f13ee2b212755",
+          "unpackedSize": 815154,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-cs/retrain_hr_F_JF0vqvSjSwn3caQQcicA/exported/vocab.encs.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-cs-base-memory",
+      "languagePairs": [
+        [
+          "en",
+          "cs"
+        ]
+      ],
+      "languages": [
+        "en",
+        "cs"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.ende.s2t.bin",
+          "sha256": "0370d79cda6fed5dfa8f9b2a0009459bd2766893825bb5b8b5114169d18da6c4",
+          "size": 2314750,
+          "unpackedSha256": "7ed39f1cffbd68a27ddf05bbfe068de2060f1d7e69f1a20e27ae923551dd7393",
+          "unpackedSize": 4347672,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-de/retrain_hr_fix_names_SCgGhxUPQ2WAECHLRtzrMg/exported/lex.50.50.ende.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.ende.intgemm.alphas.bin",
+          "sha256": "e3a74458faba3ab2752ed8355c5e3979f13395279c8fc1bd3f54a3c2316e4975",
+          "size": 22992073,
+          "unpackedSha256": "8df29d9494d19f47fd5d97c6a73474c6f657e9f81c1a607c431d02befdf3810f",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-de/retrain_hr_fix_names_SCgGhxUPQ2WAECHLRtzrMg/exported/model.ende.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.ende.spm",
+          "sha256": "3b2ddbfac73f994f151a8994447d6b3d41ab0d3435da56f79c233f34d03e45c2",
+          "size": 413879,
+          "unpackedSha256": "69f730becafa48e3bb2c244eab66456877c08959a02f2bd5519b5a3088b62f9c",
+          "unpackedSize": 810073,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-de/retrain_hr_fix_names_SCgGhxUPQ2WAECHLRtzrMg/exported/vocab.ende.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-de-base-memory",
+      "languagePairs": [
+        [
+          "en",
+          "de"
+        ]
+      ],
+      "languages": [
+        "en",
+        "de"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.enes.s2t.bin",
+          "sha256": "37a067966f28ff0ba430fddb7412bc5b07afa2cd2fd5a46d9ad74045a1a06380",
+          "size": 2265250,
+          "unpackedSha256": "7d51237c0a07027dcd61643cfbbb0f8c48597d19907ef53d2cae9d6bec2cf25c",
+          "unpackedSize": 4198436,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-es/retrain_hr_fix_names_CUAEXUHoQum_cFqh-ZAryw/exported/lex.50.50.enes.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.enes.intgemm.alphas.bin",
+          "sha256": "fe4025fde24a4d5f80533cfb7acd53d0eb7f194dfc2d8f427f0d4563cfb6ac06",
+          "size": 22698792,
+          "unpackedSha256": "3b1c399511c01c84c36fae5c0524df44096288efdc8236e182b5c97d7ad2244c",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-es/retrain_hr_fix_names_CUAEXUHoQum_cFqh-ZAryw/exported/model.enes.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.enes.spm",
+          "sha256": "ae2760c04bc6eb5362b16e5c2f145c376bb04bac421c33ba3c0766805e6f03b3",
+          "size": 409312,
+          "unpackedSha256": "5ae254fa9b15aa182e70fd2a6186b1333c63a29a48043a9224c6aa4fcac058ad",
+          "unpackedSize": 816054,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-es/retrain_hr_fix_names_CUAEXUHoQum_cFqh-ZAryw/exported/vocab.enes.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-es-base-memory",
+      "languagePairs": [
+        [
+          "en",
+          "es"
+        ]
+      ],
+      "languages": [
+        "en",
+        "es"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.enet.s2t.bin",
+          "sha256": "9b1fd077aa1b6f77193caef680dfbfb21a783750d6bc94903c0ae9e83bc8d683",
+          "size": 1865410,
+          "unpackedSha256": "259c60582f49449c226a6e5a369481c68322013f367e459e54c595686c05d4d8",
+          "unpackedSize": 3488368,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-et/retrain_hr_GubU3EaMRY2VkR8p1dPUNw/exported/lex.50.50.enet.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.enet.intgemm.alphas.bin",
+          "sha256": "f65765a60a5ad5e0db457ee7aca053bd50fc5653b3d1edf3e3d11282db026580",
+          "size": 22951751,
+          "unpackedSha256": "36bdc87f8d500861a5d286ebd3ea58df530da87e31b8a233f5e9c46c300c281d",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-et/retrain_hr_GubU3EaMRY2VkR8p1dPUNw/exported/model.enet.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.enet.spm",
+          "sha256": "4fb13bc455726ffb3434a68bd210a83231198c9a62a059debf804821428044c4",
+          "size": 414262,
+          "unpackedSha256": "89a3deea4ae7d674fb46a4dae39135dd4dfaac9786f2868d0b5bc5c0aca2ef83",
+          "unpackedSize": 817574,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-et/retrain_hr_GubU3EaMRY2VkR8p1dPUNw/exported/vocab.enet.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-et-base-memory",
+      "languagePairs": [
+        [
+          "en",
+          "et"
+        ]
+      ],
+      "languages": [
+        "en",
+        "et"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.enfi.s2t.bin",
+          "sha256": "c6b670273bdac5e96c78a2dd50c70a3b93bde60af6ead06ffb9f852c9e44c023",
+          "size": 1875557,
+          "unpackedSha256": "26e95a87f87e4b0fa9a35524cf9fea691204504453877ba4ac81ccc66af1488c",
+          "unpackedSize": 3490092,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-fi/retrain_hr_b45LsGaNQFyDRhHAvBbKrA/exported/lex.50.50.enfi.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.enfi.intgemm.alphas.bin",
+          "sha256": "e75f0b5e86b03273ac1cca68184544913a0ff6483d6f9a01defd19bf973e49cf",
+          "size": 22580027,
+          "unpackedSha256": "88b0caa4cc6980d632801cb2b1950748f1dc43ad2ac83678917ad86c720b5cdd",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-fi/retrain_hr_b45LsGaNQFyDRhHAvBbKrA/exported/model.enfi.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.enfi.spm",
+          "sha256": "607524d7b6b8460d823c6b0e90a6593be682bc334a6f9c2c0f0d3767be66bdf9",
+          "size": 414280,
+          "unpackedSha256": "6a866911427f2916609ae89c7f2f04a78de3fdd8aa183039ecba986635d4f246",
+          "unpackedSize": 818770,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-fi/retrain_hr_b45LsGaNQFyDRhHAvBbKrA/exported/vocab.enfi.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-fi-base-memory",
+      "languagePairs": [
+        [
+          "en",
+          "fi"
+        ]
+      ],
+      "languages": [
+        "en",
+        "fi"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.enfr.s2t.bin",
+          "sha256": "055987f0b585b61c4914fb4469e2392fda0b25d3f7784275974f920e7b631997",
+          "size": 2297334,
+          "unpackedSha256": "2585ed98d3af0bc949865aedeb390493d591f56870814376e73e4144c41ed059",
+          "unpackedSize": 4372936,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-fr/retrain_hr_NLIxDbE1TBGyOTI-zwZagw/exported/lex.50.50.enfr.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.enfr.intgemm.alphas.bin",
+          "sha256": "22cdaf3dc9a1da6e5818b5576737182467f3cd97e6fd6f94e4273eb7b56d1e3f",
+          "size": 23045432,
+          "unpackedSha256": "6322e296d4fecfe395a8d5723da4ec37ecbe6d7613bb1dfcf4b28e2a47498b68",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-fr/retrain_hr_NLIxDbE1TBGyOTI-zwZagw/exported/model.enfr.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.enfr.spm",
+          "sha256": "5dcadaad8191fb4eb7677bce07098a20221dec95976a4db796f3a17cc82b4541",
+          "size": 409706,
+          "unpackedSha256": "783abf3abe075afdf8d85d233994bef2c3a064e935ab1bed946820aff6ac002a",
+          "unpackedSize": 814404,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-fr/retrain_hr_NLIxDbE1TBGyOTI-zwZagw/exported/vocab.enfr.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-fr-base-memory",
+      "languagePairs": [
+        [
+          "en",
+          "fr"
+        ]
+      ],
+      "languages": [
+        "en",
+        "fr"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.enhe.s2t.bin",
+          "sha256": "8dda768bc3a852547dd141e2945cdd9667eb2ffa3837bdb4a917f3f95481897c",
+          "size": 1567190,
+          "unpackedSha256": "8795f4c5e19b4a196c9ed394c275a28a09e5ddbbf47ae16faa4446bf2b8bc7d9",
+          "unpackedSize": 3066048,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-he/h1-2025_QtanzRiDRISacRVw4WzWYQ/exported/lex.50.50.enhe.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.enhe.intgemm.alphas.bin",
+          "sha256": "61a2281fbef3dc440c9e9a8a3c064e34addf4a63fe584b1e523b7ee809b1870e",
+          "size": 12979964,
+          "unpackedSha256": "e37ac6e6f131704c85deb94a657aa20afbb44db2879f44aec9c33a34f4467587",
+          "unpackedSize": 17141051,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-he/h1-2025_QtanzRiDRISacRVw4WzWYQ/exported/model.enhe.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.enhe.spm",
+          "sha256": "4eee1f6ed468177c2397976cfaddaa58a61966944a732579957cc27b480b7ab6",
+          "size": 411686,
+          "unpackedSha256": "672b334afa84011200fdaee02c2fc7810910c35ae9ea7619be073c851703ce9e",
+          "unpackedSize": 845017,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-he/h1-2025_QtanzRiDRISacRVw4WzWYQ/exported/vocab.enhe.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-he-tiny",
+      "languagePairs": [
+        [
+          "en",
+          "he"
+        ]
+      ],
+      "languages": [
+        "en",
+        "he"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.enit.s2t.bin",
+          "sha256": "cd7ef06c0b872c15286a9796f105eb62693f14665490546ac70ce1c6c8f16d47",
+          "size": 2209348,
+          "unpackedSha256": "8b21914804625b2777dae7fdb636eb78f02a3eb8b7bceaa50f29ac740961da93",
+          "unpackedSize": 4133192,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-it/retrain_hr_fix_names_GPSr_u8PSmC9fOx1ZDCHoA/exported/lex.50.50.enit.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.enit.intgemm.alphas.bin",
+          "sha256": "cfff470e9f29e27132723589a8bc985648f92773410e5f6fc43293d9e19f97f1",
+          "size": 23892889,
+          "unpackedSha256": "248f47568788ecc351da7e5e07064d4153b4f71e011364ae2c931ffeec4d1cc2",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-it/retrain_hr_fix_names_GPSr_u8PSmC9fOx1ZDCHoA/exported/model.enit.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.enit.spm",
+          "sha256": "8f99a6f493bf7e1a03fbba19928d7dc7bf9a1b7938238467f3e80a58c0d50485",
+          "size": 407598,
+          "unpackedSha256": "3ef0211d4ae6db21440892f180f2019fe2bfc110a330ffa9d2eca9665e4f2bc5",
+          "unpackedSize": 812724,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-it/retrain_hr_fix_names_GPSr_u8PSmC9fOx1ZDCHoA/exported/vocab.enit.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-it-base-memory",
+      "languagePairs": [
+        [
+          "en",
+          "it"
+        ]
+      ],
+      "languages": [
+        "en",
+        "it"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.enja.s2t.bin",
+          "sha256": "7966382f7a9ba15993c67721526921d8901caa0f8add56eff04e4bb327d57c11",
+          "size": 2341409,
+          "unpackedSha256": "edfb7eb47b98a2689b804ab3614c31b24f1257aa54b1154da3d85e1ae8152d9f",
+          "unpackedSize": 4128360,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-ja/llmaat_finetune10M_qe8_f2_ApiGGQIwTKuF9i_k3n9Q2Q/exported/lex.50.50.enja.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.enja.intgemm.alphas.bin",
+          "sha256": "99fc8fc120189930beadacb2eef4b049d0794ac6132d1266340e457c95730368",
+          "size": 33052218,
+          "unpackedSha256": "59ae659f9bb63e4f81f474fe3c03d3f4499434b5f9e779fab7c12a45f31fd562",
+          "unpackedSize": 43849787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-ja/llmaat_finetune10M_qe8_f2_ApiGGQIwTKuF9i_k3n9Q2Q/exported/model.enja.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "srcvocab.enja.spm",
+          "sha256": "12d8ffc83fc0bb61494d95701f6a298bbad5c999a043d4a48a1c1bd61e092167",
+          "size": 404352,
+          "unpackedSha256": "970c98d174fc01e0339fbabbf45af36a4be3f26f819ec1a5ea1189f71e091889",
+          "unpackedSize": 796275,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-ja/llmaat_finetune10M_qe8_f2_ApiGGQIwTKuF9i_k3n9Q2Q/exported/srcvocab.enja.spm.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "trgvocab.enja.spm",
+          "sha256": "be7fec234b5fc94616276ee6cca69f3a8cbfa6762fdf278dfc6b11eaf669cc48",
+          "size": 431278,
+          "unpackedSha256": "3b3d9f8f3a034d98d0a476f1794fa79c01e4e98a967ceb6777a66ba2d03ec1e1",
+          "unpackedSize": 827144,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-ja/llmaat_finetune10M_qe8_f2_ApiGGQIwTKuF9i_k3n9Q2Q/exported/trgvocab.enja.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-ja-base-memory",
+      "languagePairs": [
+        [
+          "en",
+          "ja"
+        ]
+      ],
+      "languages": [
+        "en",
+        "ja"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.enko.s2t.bin",
+          "sha256": "edba23122463a94c4c6038ac6ac78ec3ae3655d73c717bc14a92b7a3a285cbe6",
+          "size": 3697379,
+          "unpackedSha256": "7734265822ce315c72334ad538e698ab3900ab8e8f04bd43768d0aecad6b6df7",
+          "unpackedSize": 6676356,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-ko/cjk_hplt2_Fzrv_XPwTs6KVNkktUeuOA/exported/lex.50.50.enko.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.enko.intgemm.alphas.bin",
+          "sha256": "582f6dfeb263b3131f59e76155ce625d7147ae7961c271e2df7512a205268318",
+          "size": 45488445,
+          "unpackedSha256": "1c310a79b61b8824b2eb26b045db043d92722f3e66ea06998f7c89f48da9f6bc",
+          "unpackedSize": 59504955,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-ko/cjk_hplt2_Fzrv_XPwTs6KVNkktUeuOA/exported/model.enko.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.enko.spm",
+          "sha256": "898aaf7e3cb7a2c93f8cb7905f878b87624b1a00ab183f4338e5aa2ff793f203",
+          "size": 706904,
+          "unpackedSha256": "709bf0e425345e0e92ce41ed84348a1296a2107c92bdb6624404450ffecbd1f9",
+          "unpackedSize": 1406926,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-ko/cjk_hplt2_Fzrv_XPwTs6KVNkktUeuOA/exported/vocab.enko.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-ko-base",
+      "languagePairs": [
+        [
+          "en",
+          "ko"
+        ]
+      ],
+      "languages": [
+        "en",
+        "ko"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.enlt.s2t.bin",
+          "sha256": "50fac179bb99a9cabbe3dea1f7d23df50b8342cad4fe8fe4ba93ad31e36a867b",
+          "size": 1769752,
+          "unpackedSha256": "5972c834218c7beea241dc8fe77c2e577a8d8b4eb3d3dc286d10ad890c64d374",
+          "unpackedSize": 3421640,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-lt/h1-2025_CpawQ31iTrmnax9Xi0DkBw/exported/lex.50.50.enlt.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.enlt.intgemm.alphas.bin",
+          "sha256": "5ad6f4e62d3ef8cc63310bcce79c69ea59c2c25bb7b966bcc269ca32dcacc004",
+          "size": 22865642,
+          "unpackedSha256": "d27c676d9d761c2abfffec83956e32b2923f3f745b56acdbd84c49d888cdc94e",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-lt/h1-2025_CpawQ31iTrmnax9Xi0DkBw/exported/model.enlt.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.enlt.spm",
+          "sha256": "a337b0ec21968a4dbdb147e755f9b34f59ae438192f7148da607dbae9c839b87",
+          "size": 403356,
+          "unpackedSha256": "5d38fe70ff4a50368af756b715b69519c9ee064c27cbceeabc90d4e1a10f25a8",
+          "unpackedSize": 806827,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-lt/h1-2025_CpawQ31iTrmnax9Xi0DkBw/exported/vocab.enlt.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-lt-base-memory",
+      "languagePairs": [
+        [
+          "en",
+          "lt"
+        ]
+      ],
+      "languages": [
+        "en",
+        "lt"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.enlv.s2t.bin",
+          "sha256": "f5cdd08a781f95aaa8473c0286d4878a7935aedd591b4ce00abc2a30a5a0c5d9",
+          "size": 1725879,
+          "unpackedSha256": "d54b9bc278558444c5c25df5ae7339b73eee55cf79705f19fec672b6d55d959c",
+          "unpackedSize": 3359096,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-lv/h1-2025_L9sajlF2TCKfEzDro4tK3Q/exported/lex.50.50.enlv.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.enlv.intgemm.alphas.bin",
+          "sha256": "559b5f51424888b10b1872e7348906e946ac702d62b1ef9872ecb49ea865537d",
+          "size": 23727668,
+          "unpackedSha256": "715f9f444dffa0b39e71955c28bffd30afa4cc8300a192ec8fabb766cc5ba11d",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-lv/h1-2025_L9sajlF2TCKfEzDro4tK3Q/exported/model.enlv.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.enlv.spm",
+          "sha256": "9a76e5785b64445762b1771ba9c15468e20794530e332880a25999362c7c7774",
+          "size": 407540,
+          "unpackedSha256": "63146b49ce46ba1283b6956e38efdd4899d1a409cad9d2b6a06cbd4e32ca0808",
+          "unpackedSize": 816287,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-lv/h1-2025_L9sajlF2TCKfEzDro4tK3Q/exported/vocab.enlv.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-lv-base-memory",
+      "languagePairs": [
+        [
+          "en",
+          "lv"
+        ]
+      ],
+      "languages": [
+        "en",
+        "lv"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.ennl.s2t.bin",
+          "sha256": "b95c612e69270142c352589b4082b936810ec02ab7842c2a573bab6441709d06",
+          "size": 2155034,
+          "unpackedSha256": "bb4922718f8ca6d746ad090c0a88110a664dc050ee3f311bce33698b4e1679e9",
+          "unpackedSize": 4030624,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-nl/retrain_hr_fix_names_fR8XhBiBQniIbi4I_ebJ2Q/exported/lex.50.50.ennl.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.ennl.intgemm.alphas.bin",
+          "sha256": "a1ab24477ca1289e123e9a2817434f99b47b9b5e461ec65ad273f3dd394814a2",
+          "size": 23386633,
+          "unpackedSha256": "7e8402da61972dc2fdcf7147c7f1e12f7916a6d9349514ee7a731288357575a9",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-nl/retrain_hr_fix_names_fR8XhBiBQniIbi4I_ebJ2Q/exported/model.ennl.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.ennl.spm",
+          "sha256": "0b12be4ccd0ee5182ad7e8ecd3254eece806ae183bece90fa625ceae7c851f80",
+          "size": 410222,
+          "unpackedSha256": "c09588ca5662b230ed65bd39a07f58d9f7dd21c3a19e4aeb1bff39bf3b297c56",
+          "unpackedSize": 807708,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-nl/retrain_hr_fix_names_fR8XhBiBQniIbi4I_ebJ2Q/exported/vocab.ennl.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-nl-base-memory",
+      "languagePairs": [
+        [
+          "en",
+          "nl"
+        ]
+      ],
+      "languages": [
+        "en",
+        "nl"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.enpl.s2t.bin",
+          "sha256": "6e7cbf38d9298877d9631a33a7bd3608326ba169be9a0fe9c7b2ee0c6c7e6d59",
+          "size": 1874327,
+          "unpackedSha256": "d7d7b364673f633763c9f8f2e8ee9c7a184e92f4086e8b84abe870a2a8dbe5d5",
+          "unpackedSize": 3540052,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-pl/retrain_hr_fix_names_YmTlfuUsSKCbUp75UXaUuw/exported/lex.50.50.enpl.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.enpl.intgemm.alphas.bin",
+          "sha256": "80b549e5f4d1d1db3f66f850c71683c9449a259e6eac2abe3b8f04f0781088ed",
+          "size": 22577447,
+          "unpackedSha256": "b0b59716bcc8f46b8dc6ab5c32a2732acaad42a5a6d9ae9b472526a1bb0d71d4",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-pl/retrain_hr_fix_names_YmTlfuUsSKCbUp75UXaUuw/exported/model.enpl.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.enpl.spm",
+          "sha256": "13b8f1dc8bf7a29d052008d78aa4429b1311f8fd0fcb63c5490fe1714b00606c",
+          "size": 413194,
+          "unpackedSha256": "2000f182efa8ce5f69bc3f9e574666b5bc2c0af684eedd32f69d15aa9021ea85",
+          "unpackedSize": 821612,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-pl/retrain_hr_fix_names_YmTlfuUsSKCbUp75UXaUuw/exported/vocab.enpl.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-pl-base-memory",
+      "languagePairs": [
+        [
+          "en",
+          "pl"
+        ]
+      ],
+      "languages": [
+        "en",
+        "pl"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.enpt.s2t.bin",
+          "sha256": "265cff4ca31d3fc95628181de98cf668868b44903d69680284dc456aa4191545",
+          "size": 2117608,
+          "unpackedSha256": "ccb4c31c9e1899d77a200e71a86958e6ef6c8649627d0bbf3f873b57d9f236bd",
+          "unpackedSize": 3970340,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-pt/retrain_hr_fix_names_Vnb0RUXTTd67hR-oLHM3eg/exported/lex.50.50.enpt.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.enpt.intgemm.alphas.bin",
+          "sha256": "afb5ae08a2e40b622cd191584cca1df00721fea43de85cec74191fc180370f08",
+          "size": 23340019,
+          "unpackedSha256": "07892fd2544ee79dcb643615d8f2debb9793fae16842e87c328e27a3dd26a770",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-pt/retrain_hr_fix_names_Vnb0RUXTTd67hR-oLHM3eg/exported/model.enpt.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.enpt.spm",
+          "sha256": "c2fbaf26f10563c77fa95cca465ad3666f61dd08bfaef5bb170abd582901f389",
+          "size": 408686,
+          "unpackedSha256": "d9f46182823d5bbc84201252b2dfcac28f63e561f0ec827ed858f241864c9def",
+          "unpackedSize": 816726,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-pt/retrain_hr_fix_names_Vnb0RUXTTd67hR-oLHM3eg/exported/vocab.enpt.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-pt-base-memory",
+      "languagePairs": [
+        [
+          "en",
+          "pt"
+        ]
+      ],
+      "languages": [
+        "en",
+        "pt"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.enru.s2t.bin",
+          "sha256": "6f00f5d955b8b259cb4a78e5badf0958e5fef3ce153fd77a6dea0324518bb1b8",
+          "size": 1348215,
+          "unpackedSha256": "3587f93c10c1d457f874c2ba7ff4d5e2686fdaf7f3fd179cfefeacab3c6990b9",
+          "unpackedSize": 2768468,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-ru/student_base_AYqN3ysXRp2EGkEqeaA5Rg/exported/lex.50.50.enru.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.enru.intgemm.alphas.bin",
+          "sha256": "3c6e3ffd275c96a220ae28ddb55b8c2b86b44ffecc1eeb6c8195c1536de4ac74",
+          "size": 30698731,
+          "unpackedSha256": "0ef9a209c5edc46692750e7505b3695655b1c7c3ec73058b641201ef18c481ce",
+          "unpackedSize": 42992955,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-ru/student_base_AYqN3ysXRp2EGkEqeaA5Rg/exported/model.enru.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.enru.spm",
+          "sha256": "07ed9055319f2adc50a16bc7e636fe1547ab745eb986e40b6384956dc1fc6cfd",
+          "size": 419005,
+          "unpackedSha256": "56ee63e14e8cb926c394242adc3ed7cc602644c3d33058cff2ce2959d52a6258",
+          "unpackedSize": 904455,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-ru/student_base_AYqN3ysXRp2EGkEqeaA5Rg/exported/vocab.enru.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-ru-base",
+      "languagePairs": [
+        [
+          "en",
+          "ru"
+        ]
+      ],
+      "languages": [
+        "en",
+        "ru"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.ensv.s2t.bin",
+          "sha256": "0480c83e15f1d2dcee68873eee5fb66c2912884ab2757ff201e6b6ab9be38ed7",
+          "size": 1921270,
+          "unpackedSha256": "5761c39887a0e0cd3dd38d22cadc31cecd2a43b0514c4bba96b426736e7fd72d",
+          "unpackedSize": 3948180,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-sv/spring-2024_bQQme71PS4eZRDl3NM-kgA/exported/lex.50.50.ensv.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.ensv.intgemm.alphas.bin",
+          "sha256": "f2fee438e0770428c06a4fa1e938175bf7c37f3a288313c317853b646437eb81",
+          "size": 12775086,
+          "unpackedSha256": "65ea0db8e658435846f297384face62dbf1804cfc92de8388b0e368e6ecc25a7",
+          "unpackedSize": 17141051,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-sv/spring-2024_bQQme71PS4eZRDl3NM-kgA/exported/model.ensv.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.ensv.spm",
+          "sha256": "534e7f952f6bb97903301332836bab5d76cbc965592a9f1af77ace05e84e2edf",
+          "size": 398384,
+          "unpackedSha256": "ff7e366ff4228107e58d76ca348e7dea2eb325452363d68e0047e97fb483e40e",
+          "unpackedSize": 793868,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-sv/spring-2024_bQQme71PS4eZRDl3NM-kgA/exported/vocab.ensv.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-sv-tiny",
+      "languagePairs": [
+        [
+          "en",
+          "sv"
+        ]
+      ],
+      "languages": [
+        "en",
+        "sv"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.entr.s2t.bin",
+          "sha256": "cf74d4edec0b51affd30a43e6bd2c2274bf4ce7fd54c24fd293db2c5c4bf043d",
+          "size": 1546258,
+          "unpackedSha256": "3aba0be842bd4c192659c781e6fdce8eb9b2b1fff29a40d22f75da369d59f46f",
+          "unpackedSize": 3261300,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-tr/spring-2024_LiFGeNrEQpKdNlziG2qP_A/exported/lex.50.50.entr.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.entr.intgemm.alphas.bin",
+          "sha256": "52d10136b1a4804879989aa9ee146e83ced75aa0ce2d371b4e582473ed6b9020",
+          "size": 13159314,
+          "unpackedSha256": "ea3cd4ee09de190df265c78d84260e277a9a8a3ddff05eb55d72afe7fc0fdbf4",
+          "unpackedSize": 17141051,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-tr/spring-2024_LiFGeNrEQpKdNlziG2qP_A/exported/model.entr.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.entr.spm",
+          "sha256": "01e55973e65a34c5efbdce3968857d4e53998b4bef131c5125a19f8e44d8f87c",
+          "size": 395473,
+          "unpackedSha256": "a220363d60391f7ce3df8ec9785424dbc00c24d5786d1a4308cf8ca3ed3385c2",
+          "unpackedSize": 798793,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-tr/spring-2024_LiFGeNrEQpKdNlziG2qP_A/exported/vocab.entr.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-tr-tiny",
+      "languagePairs": [
+        [
+          "en",
+          "tr"
+        ]
+      ],
+      "languages": [
+        "en",
+        "tr"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.enuk.s2t.bin",
+          "sha256": "0c368488f43c5165c341b5112a02e42a1fabcc7bd0103d56262da025a9b3196f",
+          "size": 1564122,
+          "unpackedSha256": "dbfd4f8dc95da9c575164f7fc95ef00a2fb5f7d9f51b656559f99eeebdb57c87",
+          "unpackedSize": 3054364,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-uk/docmt-vocab_a2OVwdI-Sg-SBZ_0Joqb0w/exported/lex.50.50.enuk.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.enuk.intgemm.alphas.bin",
+          "sha256": "a832a434ce97764c285dd9f7c193d0c283b80a61bf93fbafdcb8a6bd02273e12",
+          "size": 22864374,
+          "unpackedSha256": "ed8bb4a811e1c45a259e91052080d25e5c8b4e2df0e59cb1521c04a57855ef97",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-uk/docmt-vocab_a2OVwdI-Sg-SBZ_0Joqb0w/exported/model.enuk.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.enuk.spm",
+          "sha256": "3e8e291d2c09f9ef98bace26e8092269807bbdad69f367d9a11b5c7c2cc009bb",
+          "size": 436850,
+          "unpackedSha256": "4dd6a91feff71e745395dcc0d52f885848ca0d843d5f70628ca51b3be1b70b45",
+          "unpackedSize": 922077,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-uk/docmt-vocab_a2OVwdI-Sg-SBZ_0Joqb0w/exported/vocab.enuk.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-uk-base-memory",
+      "languagePairs": [
+        [
+          "en",
+          "uk"
+        ]
+      ],
+      "languages": [
+        "en",
+        "uk"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.enzh.s2t.bin",
+          "sha256": "806f75821c0b838f4a8f4afe5bab3db8289cb7e5187753ba04c3bceadd75687a",
+          "size": 2536039,
+          "unpackedSha256": "8575d8daa10e2dbff316dcdf8e1ce475357bcc2c92bdc63b736a2d5add22f681",
+          "unpackedSize": 4485184,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-zh/llmaat_finetune10M_qe8_f2_ByQcSxGXQRqGi-UTxYE43g/exported/lex.50.50.enzh.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.enzh.intgemm.alphas.bin",
+          "sha256": "7f255403b3bb2502f08ac4d5ca397a8a5a13f899d2f2e987a4934e089d241d16",
+          "size": 33375922,
+          "unpackedSha256": "4e5accc141373565ddc8fa1565bceaa8d0c3482a82cab8131c719ebcc6c2157c",
+          "unpackedSize": 43849787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-zh/llmaat_finetune10M_qe8_f2_ByQcSxGXQRqGi-UTxYE43g/exported/model.enzh.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "srcvocab.enzh.spm",
+          "sha256": "7846e3c236388390f4e5d321f8413d67f34c1bab5f066165eeb673bfd07607cc",
+          "size": 407784,
+          "unpackedSha256": "bd9b65504acc6d9726dd281f7defc2adb7c2c22d0688fe2f84697de25197c8c5",
+          "unpackedSize": 806952,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-zh/llmaat_finetune10M_qe8_f2_ByQcSxGXQRqGi-UTxYE43g/exported/srcvocab.enzh.spm.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "trgvocab.enzh.spm",
+          "sha256": "4d641ce165b1f8478ee2ffb5149d2d46fab3779dc8fa1e9b97f9af1d2206c091",
+          "size": 425748,
+          "unpackedSha256": "aded6993c36e440284d11cec3f6b8aef9c0e43188a772d80be342a713adf223d",
+          "unpackedSize": 772004,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-zh/llmaat_finetune10M_qe8_f2_ByQcSxGXQRqGi-UTxYE43g/exported/trgvocab.enzh.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-en-zh-base-memory",
+      "languagePairs": [
+        [
+          "en",
+          "zh"
+        ]
+      ],
+      "languages": [
+        "en",
+        "zh"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.esen.s2t.bin",
+          "sha256": "3d7856bfa3b12804bdc80f12fd828fd9062c462113ab73fbf87c5c3b68420813",
+          "size": 2543246,
+          "unpackedSha256": "e2610211d3b9577d012638fe7e7e74ed7b4b708ce96b9e792e67c282a6492daa",
+          "unpackedSize": 4636248,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/es-en/retrain_hr_HbNjJ60BTwmVTbhfFxuduA/exported/lex.50.50.esen.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.esen.intgemm.alphas.bin",
+          "sha256": "54247f1e057180bca1d404dfd5c12836f65bc96cef7af98e59e55acb8bd093b1",
+          "size": 23288494,
+          "unpackedSha256": "4aed7734152ae0045d1a69ae49c86cfda18f53c61f90e95e1d1de1c7c7c3b033",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/es-en/retrain_hr_HbNjJ60BTwmVTbhfFxuduA/exported/model.esen.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.esen.spm",
+          "sha256": "1658b529b8858cf2e1e8cef2c4e2d69654d77b5f714ac52205864b336dfeb3ee",
+          "size": 409312,
+          "unpackedSha256": "5ae254fa9b15aa182e70fd2a6186b1333c63a29a48043a9224c6aa4fcac058ad",
+          "unpackedSize": 816054,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/es-en/retrain_hr_HbNjJ60BTwmVTbhfFxuduA/exported/vocab.esen.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-es-en-base-memory",
+      "languagePairs": [
+        [
+          "es",
+          "en"
+        ]
+      ],
+      "languages": [
+        "es",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.eten.s2t.bin",
+          "sha256": "7e4df142ad4f27d18e3e7f38efb9f39ec1f8c110e6ef7633f6b284f00ecb1337",
+          "size": 2321326,
+          "unpackedSha256": "ad9750f3b41cb5686e561608271a0dc935fc827bf43226e579a6f48a3f6b5f11",
+          "unpackedSize": 4625968,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/et-en/retrain_hr_RNXxp-Q9Q4GRExCoMAT77Q/exported/lex.50.50.eten.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.eten.intgemm.alphas.bin",
+          "sha256": "66d74dbc32b4ed8fe867fb466a7c4b8aaf7b13f66e4a8b7180b27b931fcb69b4",
+          "size": 22785077,
+          "unpackedSha256": "df844b3a6df906b2e0682fb7765694f35b351854db00f964896d9c8c365fbff3",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/et-en/retrain_hr_RNXxp-Q9Q4GRExCoMAT77Q/exported/model.eten.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.eten.spm",
+          "sha256": "ae1edb16d6c7c7b9591f128038a98c4555ea3dfb9c0abfd80ee3bb4caebf8cae",
+          "size": 414262,
+          "unpackedSha256": "89a3deea4ae7d674fb46a4dae39135dd4dfaac9786f2868d0b5bc5c0aca2ef83",
+          "unpackedSize": 817574,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/et-en/retrain_hr_RNXxp-Q9Q4GRExCoMAT77Q/exported/vocab.eten.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-et-en-base-memory",
+      "languagePairs": [
+        [
+          "et",
+          "en"
+        ]
+      ],
+      "languages": [
+        "et",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.fien.s2t.bin",
+          "sha256": "cfc9a2b2feeb41593e23291962bf274ba4d5400f395cbcfa1ed1c5b6eaa098a7",
+          "size": 2580517,
+          "unpackedSha256": "8bad431e07b062ba47f363b76e4656cc743fd608316d8a4830a4315e44ac9abb",
+          "unpackedSize": 5195132,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/fi-en/retrain_hr_C7-zSzS7Tm6zkOfVP7k0Gw/exported/lex.50.50.fien.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.fien.intgemm.alphas.bin",
+          "sha256": "76a66ef31861fa6d3abf55f960165cb6b3dbffad8fc6371e1965dd4ec33a7bf5",
+          "size": 22935246,
+          "unpackedSha256": "e3887341f18bcc7787d9b59eb1229b56eefce18d49b7ebf1e62c55d65a377321",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/fi-en/retrain_hr_C7-zSzS7Tm6zkOfVP7k0Gw/exported/model.fien.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.fien.spm",
+          "sha256": "520424fc428c6465d64a9d48c0d14cc7bc6565a172bf9edf9220f6c62219e479",
+          "size": 414280,
+          "unpackedSha256": "6a866911427f2916609ae89c7f2f04a78de3fdd8aa183039ecba986635d4f246",
+          "unpackedSize": 818770,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/fi-en/retrain_hr_C7-zSzS7Tm6zkOfVP7k0Gw/exported/vocab.fien.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-fi-en-base-memory",
+      "languagePairs": [
+        [
+          "fi",
+          "en"
+        ]
+      ],
+      "languages": [
+        "fi",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.fren.s2t.bin",
+          "sha256": "395aa7767220e1bcfc085f2b2787ff98005d0075e55451f1e0832885e3d9642a",
+          "size": 2649934,
+          "unpackedSha256": "87c6752ea908f5f0347c10ac0cf7d80d9c2f4f20c81c90168f3e8230b56d4440",
+          "unpackedSize": 4824120,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/fr-en/retrain_hr_EFgIftH_RrCyzl5gjemVNg/exported/lex.50.50.fren.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.fren.intgemm.alphas.bin",
+          "sha256": "06b1eeedd3944260d00a393d12ec7192490c5b7c930b97212faf4d5f5c90a2ee",
+          "size": 23175075,
+          "unpackedSha256": "15f997bc0d13808b0b0fbd0786e684a3c8a52adcd8071844b76123fdacbf2b90",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/fr-en/retrain_hr_EFgIftH_RrCyzl5gjemVNg/exported/model.fren.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.fren.spm",
+          "sha256": "8d15b219ffd32327b4cabf0d94a05a4fecb8923a4f386badbcbe5e86ede453a7",
+          "size": 409706,
+          "unpackedSha256": "783abf3abe075afdf8d85d233994bef2c3a064e935ab1bed946820aff6ac002a",
+          "unpackedSize": 814404,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/fr-en/retrain_hr_EFgIftH_RrCyzl5gjemVNg/exported/vocab.fren.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-fr-en-base-memory",
+      "languagePairs": [
+        [
+          "fr",
+          "en"
+        ]
+      ],
+      "languages": [
+        "fr",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.heen.s2t.bin",
+          "sha256": "49691f4355a870ad49137100d1559b2e3505b7c4419d47e5261b6e772264c2fc",
+          "size": 2232949,
+          "unpackedSha256": "427c88732cb93b28d2a947cace79f62aabceb7d6f4438516e85994b14a73b68e",
+          "unpackedSize": 4636028,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/he-en/h1-2025_IZKPrf3xQaKu56F3zmH0cw/exported/lex.50.50.heen.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.heen.intgemm.alphas.bin",
+          "sha256": "42b8846343a6bda677c20846622bdb9087a84ab37b0b50d90f3e6135b622505f",
+          "size": 12999905,
+          "unpackedSha256": "7291cab3ec483b8cf524da96201fe947dca8c550132be21a06badeb946b5c079",
+          "unpackedSize": 17141051,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/he-en/h1-2025_IZKPrf3xQaKu56F3zmH0cw/exported/model.heen.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.heen.spm",
+          "sha256": "780458822f46ab6471bd531223fa87ebd408140f16f3d6d6e3136c0b410bd316",
+          "size": 411769,
+          "unpackedSha256": "45f5d413b9208c5f24340ab0e20a63604a572784d289baa2d788deea946f79a2",
+          "unpackedSize": 845177,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/he-en/h1-2025_IZKPrf3xQaKu56F3zmH0cw/exported/vocab.heen.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-he-en-tiny",
+      "languagePairs": [
+        [
+          "he",
+          "en"
+        ]
+      ],
+      "languages": [
+        "he",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.iten.s2t.bin",
+          "sha256": "504877085b31edfa3d31a1918a9a42c20fcbf85ff018caf46c54641db5538e62",
+          "size": 2532929,
+          "unpackedSha256": "0700d6d70b30490e68ff9deca0b45b80310745b491855bde3a13e1692d0cbce1",
+          "unpackedSize": 4713616,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/it-en/retrain_hr_d1nPDwVeSD6t-HdtWA4xNg/exported/lex.50.50.iten.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.iten.intgemm.alphas.bin",
+          "sha256": "0bc7221c2730723ac4477e8aa1d1d5bd0b9c3450cb8d006a6f86fe5da9129c27",
+          "size": 23301774,
+          "unpackedSha256": "21b70978ce2f3b4da7a06b5de86a09abe3acd30b9eee1b2ebb3582b9bad790bf",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/it-en/retrain_hr_d1nPDwVeSD6t-HdtWA4xNg/exported/model.iten.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.iten.spm",
+          "sha256": "df05fae498f519a828eb388cd08ec1b7205a8bcaf2405a5feb9f5e30c49a0977",
+          "size": 407598,
+          "unpackedSha256": "3ef0211d4ae6db21440892f180f2019fe2bfc110a330ffa9d2eca9665e4f2bc5",
+          "unpackedSize": 812724,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/it-en/retrain_hr_d1nPDwVeSD6t-HdtWA4xNg/exported/vocab.iten.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-it-en-base-memory",
+      "languagePairs": [
+        [
+          "it",
+          "en"
+        ]
+      ],
+      "languages": [
+        "it",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.jaen.s2t.bin",
+          "sha256": "266617374a94add490a115f0594c0df18bbb696c94a056b396ddc53e5393dc7b",
+          "size": 4819431,
+          "unpackedSha256": "8f858a72fcbaa476c582577b04d6f5f89d645d2335b0b4a794c2706d4b1f75ff",
+          "unpackedSize": 9346816,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ja-en/cjk_icu_base_U4VUAW3STh-bF0Sr-dX69g/exported/lex.50.50.jaen.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.jaen.intgemm.alphas.bin",
+          "sha256": "483c9ad18e85fd0a8ccb15b305daf7929ee939abd606fdb55a4cacfa89a5be1f",
+          "size": 43084737,
+          "unpackedSha256": "a9bf800679bba570520e1161d7b4fbfcb957add32ca35812134add85689752ad",
+          "unpackedSize": 59504955,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ja-en/cjk_icu_base_U4VUAW3STh-bF0Sr-dX69g/exported/model.jaen.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.jaen.spm",
+          "sha256": "339c8df4205f81e6a192ef2f7d1bbea928c183a2b07878723df895cf23daedac",
+          "size": 746616,
+          "unpackedSha256": "5cb217758bae05877bb3f0c2f612e4e7c1e4cb03c10db11f4a47098d7ae62919",
+          "unpackedSize": 1443222,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ja-en/cjk_icu_base_U4VUAW3STh-bF0Sr-dX69g/exported/vocab.jaen.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-ja-en-base",
+      "languagePairs": [
+        [
+          "ja",
+          "en"
+        ]
+      ],
+      "languages": [
+        "ja",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.koen.s2t.bin",
+          "sha256": "18b4ecaf51d3aaaf96468d3132f27b4fd93e14b61ea2dc1450142533855ae0e8",
+          "size": 4380580,
+          "unpackedSha256": "471cd980c4ba08c240246f9361f64eb5d627848a135b5731d665f9efaa1e26ae",
+          "unpackedSize": 8617080,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ko-en/cjk_icu_base_BnKgBdd0Rzq87oUYN3L9-A/exported/lex.50.50.koen.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.koen.intgemm.alphas.bin",
+          "sha256": "ef93436a9acfcb21945379a08ca876b1a3bfa90d03d1040c28b3b03bf701a5bd",
+          "size": 43140465,
+          "unpackedSha256": "1c902d6f7a8d7e3efe6ff4f7d4960a369957bca4ce2ce4a6e8572c231d525090",
+          "unpackedSize": 59504955,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ko-en/cjk_icu_base_BnKgBdd0Rzq87oUYN3L9-A/exported/model.koen.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.koen.spm",
+          "sha256": "8b2222617bf1dff2f129dbd5f609e8576c3a57f6ea952111dfb2a6f2da848dd6",
+          "size": 706864,
+          "unpackedSha256": "1c72b740ab793cdc3a8f16913dd6b4e806c77421077dd2d85edeb7be38418598",
+          "unpackedSize": 1410063,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ko-en/cjk_icu_base_BnKgBdd0Rzq87oUYN3L9-A/exported/vocab.koen.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-ko-en-base",
+      "languagePairs": [
+        [
+          "ko",
+          "en"
+        ]
+      ],
+      "languages": [
+        "ko",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.lten.s2t.bin",
+          "sha256": "1851b00216bd8f6bac64223757fd547bb79e0b99b3a032078dab12f5f27a195e",
+          "size": 2308876,
+          "unpackedSha256": "f687821f4074063031b7857bd61232b4ef520f3cbac5a80d59993b27bf10a032",
+          "unpackedSize": 4724124,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/lt-en/spring-2024_aAroslw9Ru-c5cam6SvLBg/exported/lex.50.50.lten.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.lten.intgemm.alphas.bin",
+          "sha256": "88fa4bb09798d0f52d67f4f45a8540fdd4727bc1481cedc153dec4dc70ab892b",
+          "size": 12571257,
+          "unpackedSha256": "0aa4571ede6f68db2f14d2662875b4d2e6323aeccd75e3b4377ab9072a22db70",
+          "unpackedSize": 17141051,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/lt-en/spring-2024_aAroslw9Ru-c5cam6SvLBg/exported/model.lten.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.lten.spm",
+          "sha256": "3be489b994ec61caa9ab9a0bd5cd6d5253daacf45f0cf7dcbc2bb56a8c25391c",
+          "size": 403960,
+          "unpackedSha256": "df3c6b7e9aa74ab4cce9f4ec73a44aac80be05fcd41ae55198a92c07c5ee3109",
+          "unpackedSize": 807623,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/lt-en/spring-2024_aAroslw9Ru-c5cam6SvLBg/exported/vocab.lten.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-lt-en-tiny",
+      "languagePairs": [
+        [
+          "lt",
+          "en"
+        ]
+      ],
+      "languages": [
+        "lt",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.lven.s2t.bin",
+          "sha256": "720f6d513f64275daf17b7a9bf78835a442819fbf2d24ba199a3a1088349cfc0",
+          "size": 2131786,
+          "unpackedSha256": "dff852d317f80169899e2e1132277cf922fa7a117b060e09a14dd19c0e1a02b8",
+          "unpackedSize": 4214476,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/lv-en/spring-2024_fkUrjGNcQiWrTQ5BcYbkgg/exported/lex.50.50.lven.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.lven.intgemm.alphas.bin",
+          "sha256": "81d5f3b41f22c1759ce1398769e7732d8eb59b6056d6c46ad915e6ace05c6e01",
+          "size": 12689153,
+          "unpackedSha256": "7a96dd363ae9b4485aa254ddbff042223a565a20bfe5ba0ba29b94d8ded0406a",
+          "unpackedSize": 17141051,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/lv-en/spring-2024_fkUrjGNcQiWrTQ5BcYbkgg/exported/model.lven.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.lven.spm",
+          "sha256": "8d4e565e5f39f6e0d5033c4b2fdfc5c1e85a5857f28859765f98ced0366a4a8d",
+          "size": 407237,
+          "unpackedSha256": "585a265757c071f5694d1bb7e65b73f38b1d065a62cda61510fa6c54fb87d2c9",
+          "unpackedSize": 815278,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/lv-en/spring-2024_fkUrjGNcQiWrTQ5BcYbkgg/exported/vocab.lven.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-lv-en-tiny",
+      "languagePairs": [
+        [
+          "lv",
+          "en"
+        ]
+      ],
+      "languages": [
+        "lv",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.nlen.s2t.bin",
+          "sha256": "ddc7811550e820a081353556f5b5bfdc907251a20850e945bfc887bcd28f8c56",
+          "size": 2616098,
+          "unpackedSha256": "811ac8f9dcbd12706e2d73a7057a7bbe6b9f0607d15170ffe9439977e8229b41",
+          "unpackedSize": 4862412,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/nl-en/retrain_hr_JbTCb42HREGvK8d6aOCjFQ/exported/lex.50.50.nlen.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.nlen.intgemm.alphas.bin",
+          "sha256": "ed02d0f965fa78335a7ef326337267c04c5c444a7261ab4cdeb82fcfbb67d617",
+          "size": 22647743,
+          "unpackedSha256": "ff987741ff15a5d94fff16cbef28f2b0a85a6e9547d982fad60ac09d16d11270",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/nl-en/retrain_hr_JbTCb42HREGvK8d6aOCjFQ/exported/model.nlen.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.nlen.spm",
+          "sha256": "12c2bb8bf4d7b39cba7dc1b3eb16232ea29f1325e963eb9a29d7cc886c306599",
+          "size": 410222,
+          "unpackedSha256": "c09588ca5662b230ed65bd39a07f58d9f7dd21c3a19e4aeb1bff39bf3b297c56",
+          "unpackedSize": 807708,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/nl-en/retrain_hr_JbTCb42HREGvK8d6aOCjFQ/exported/vocab.nlen.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-nl-en-base-memory",
+      "languagePairs": [
+        [
+          "nl",
+          "en"
+        ]
+      ],
+      "languages": [
+        "nl",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.plen.s2t.bin",
+          "sha256": "7ad8ce0f56b7537a82e7e522a48ea440395a909c547621934cf70daa1c543c36",
+          "size": 2489764,
+          "unpackedSha256": "b295dfefa7022a62e105276e8c39fdfd67bffe588f4fd78583edd4e04ee0cb3b",
+          "unpackedSize": 4964208,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/pl-en/retrain_hr_HLLa6ZwsSomB0kyBr7Iz6w/exported/lex.50.50.plen.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.plen.intgemm.alphas.bin",
+          "sha256": "7f37aa5e065581c02fbd5fd4f3862a714944e223055edafe23095a68f3a49a76",
+          "size": 22630393,
+          "unpackedSha256": "06dbab3baa3bbceab746bc6a3bba807878f38536382c03acddf59d3edf3b5d94",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/pl-en/retrain_hr_HLLa6ZwsSomB0kyBr7Iz6w/exported/model.plen.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.plen.spm",
+          "sha256": "90f3d5a707eb8b221ab4139de6146e4741ab3196fbadf4562b03d727a0f8b822",
+          "size": 413194,
+          "unpackedSha256": "2000f182efa8ce5f69bc3f9e574666b5bc2c0af684eedd32f69d15aa9021ea85",
+          "unpackedSize": 821612,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/pl-en/retrain_hr_HLLa6ZwsSomB0kyBr7Iz6w/exported/vocab.plen.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-pl-en-base-memory",
+      "languagePairs": [
+        [
+          "pl",
+          "en"
+        ]
+      ],
+      "languages": [
+        "pl",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.pten.s2t.bin",
+          "sha256": "b31185389533a97177cbf68ea756b78bfbaa24d31a865d72c6ed203fa414b2f6",
+          "size": 2487847,
+          "unpackedSha256": "2685d8b6530be92a4db4cc61f15a097eb114552be15cb6c1699e9d2d99d24470",
+          "unpackedSize": 4634492,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/pt-en/retrain_hr_drxrs5bGSsOWvfK9lyZISw/exported/lex.50.50.pten.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.pten.intgemm.alphas.bin",
+          "sha256": "f2d2bb46d452cef561d35504bd198fa6c6ffc47187ee987406a2ac05d9c3935f",
+          "size": 22700409,
+          "unpackedSha256": "7b854f1ec5a485dd33efd7c1bc01dd7d5a57f566957c5e47722af333f0ce9157",
+          "unpackedSize": 31561787,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/pt-en/retrain_hr_drxrs5bGSsOWvfK9lyZISw/exported/model.pten.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.pten.spm",
+          "sha256": "28c9eb4fb13f8eb661f6bb098560a1bf368d25ff890275028ea9d4f3f97b0416",
+          "size": 408686,
+          "unpackedSha256": "d9f46182823d5bbc84201252b2dfcac28f63e561f0ec827ed858f241864c9def",
+          "unpackedSize": 816726,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/pt-en/retrain_hr_drxrs5bGSsOWvfK9lyZISw/exported/vocab.pten.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-pt-en-base-memory",
+      "languagePairs": [
+        [
+          "pt",
+          "en"
+        ]
+      ],
+      "languages": [
+        "pt",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.ruen.s2t.bin",
+          "sha256": "6524f5c898f1fef52992bd2565a6d4acfafb6a4e8dcd6aef237bd888239418a0",
+          "size": 1962008,
+          "unpackedSha256": "f654693577505fd38b1f3d220cdd4ffffbb45afb900a60cf751f0724eadc74e0",
+          "unpackedSize": 4483844,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ru-en/spring-2024_QrcdYgbwS7e7xbhtOSdoNQ/exported/lex.50.50.ruen.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.ruen.intgemm.alphas.bin",
+          "sha256": "4a8a7b9b07c9e06a167ec5bf2542528817321516db4edf614fda45011fa8e5d1",
+          "size": 12613599,
+          "unpackedSha256": "b1d85c13cfbb05e1d326dd6f0fb5ef270a2011b547450260f96567a93f446c94",
+          "unpackedSize": 17141051,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ru-en/spring-2024_QrcdYgbwS7e7xbhtOSdoNQ/exported/model.ruen.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.ruen.spm",
+          "sha256": "cd70b828e99e4d0c79d48cd56d8579d656c87c1db20bf88883da3085dcbfef75",
+          "size": 419860,
+          "unpackedSha256": "93bdc941b16e523695c319f74778bca9fd8b75a25ad75020cdc98aef74cdc0fc",
+          "unpackedSize": 905257,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/ru-en/spring-2024_QrcdYgbwS7e7xbhtOSdoNQ/exported/vocab.ruen.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-ru-en-tiny",
+      "languagePairs": [
+        [
+          "ru",
+          "en"
+        ]
+      ],
+      "languages": [
+        "ru",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.sven.s2t.bin",
+          "sha256": "aedabe4633446cf85b3e2ecc4139b88efed4c5a39b41d2f0d0bb99494c6b950c",
+          "size": 2165215,
+          "unpackedSha256": "1c4640765e806d905cdc4f51158f6f869c78709b9e8a43070877965fa13c160e",
+          "unpackedSize": 4645680,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/sv-en/spring-2024_ObaRXwXeSW6HA_-J5_dE-g/exported/lex.50.50.sven.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.sven.intgemm.alphas.bin",
+          "sha256": "5a5351596bc22c517908628924ac63bec5f81e7225c62bf6e42bb7c66cb41987",
+          "size": 12847259,
+          "unpackedSha256": "92d79e2725718b84aed486473bdfcbe6bba3e7094922d4bead8a121cfa346372",
+          "unpackedSize": 17141051,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/sv-en/spring-2024_ObaRXwXeSW6HA_-J5_dE-g/exported/model.sven.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.sven.spm",
+          "sha256": "75c1784afa8d4b94d2f6ce064fb2facc2044c3cedfc0fbe25acd85f32b06589e",
+          "size": 397625,
+          "unpackedSha256": "93427195fac4125722ed778707478ef78cb77b3fdf1ed5b93bee9fd36e30a8ec",
+          "unpackedSize": 793049,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/sv-en/spring-2024_ObaRXwXeSW6HA_-J5_dE-g/exported/vocab.sven.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-sv-en-tiny",
+      "languagePairs": [
+        [
+          "sv",
+          "en"
+        ]
+      ],
+      "languages": [
+        "sv",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.tren.s2t.bin",
+          "sha256": "e06304247fc4dfd55fcab21bfc9656a28f81fcf8efb2ccb0a5796b296bfeac1b",
+          "size": 2470683,
+          "unpackedSha256": "d3374ab5267a73ee1aa1d926a298bd349426835f40856991ee959bc5cd4f9fce",
+          "unpackedSize": 4662492,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/tr-en/statmt_xxxxxxxxRxSxxxxxxxxxxA/exported/lex.50.50.tren.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.tren.intgemm.alphas.bin",
+          "sha256": "0939c2d12325a2f80a92d3c3ddaf718510837d03ee59303aa963b179368ec68a",
+          "size": 12362908,
+          "unpackedSha256": "bd18594ac5a7f1d9997e7ea5bd80272082219cf8b1ce604766e4f207eb86abbf",
+          "unpackedSize": 17140836,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/tr-en/statmt_xxxxxxxxRxSxxxxxxxxxxA/exported/model.tren.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.tren.spm",
+          "sha256": "dfa22c3d15a6bdfb7765edc9e42c77daff8597a9ebe088fe886094ff0baeaef1",
+          "size": 409060,
+          "unpackedSha256": "ed328e589a3ccd70fd3ce7773fc3c01d8b7b18c687464cacf17fd40a8c0daadd",
+          "unpackedSize": 811353,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/tr-en/statmt_xxxxxxxxRxSxxxxxxxxxxA/exported/vocab.tren.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-tr-en-tiny",
+      "languagePairs": [
+        [
+          "tr",
+          "en"
+        ]
+      ],
+      "languages": [
+        "tr",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.uken.s2t.bin",
+          "sha256": "86af22d2c43268f87fc5b5ba32485d25defceba5ed38195b27e6c25c44c07ab9",
+          "size": 1790588,
+          "unpackedSha256": "32b5e0df493671a223cb5cb32430181cbb7fe6b5562c91dbc3d35410d37e5ff6",
+          "unpackedSize": 3914120,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/uk-en/spring-2024_WEPBsc-zQWSDn34b5KFscw/exported/lex.50.50.uken.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.uken.intgemm.alphas.bin",
+          "sha256": "7cbdd1d664b22e757320ba47f79c7f658d3a581383e1f73868fce83b3fcad3d1",
+          "size": 12677432,
+          "unpackedSha256": "2e7b8bc9d2569d8b4ae244e964cdc343a0aa3735cc83ecb664be84a37cb45f48",
+          "unpackedSize": 17141051,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/uk-en/spring-2024_WEPBsc-zQWSDn34b5KFscw/exported/model.uken.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.uken.spm",
+          "sha256": "7dbbba94effd24a118ade251686c0cea991217c29123362b36f56ea5f2de6362",
+          "size": 415266,
+          "unpackedSha256": "8b51480dfc4ca2d7a08d2bfdaa9e57353ca97e6cf3d5f9aba4c0179d3665bfc0",
+          "unpackedSize": 886410,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/uk-en/spring-2024_WEPBsc-zQWSDn34b5KFscw/exported/vocab.uken.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-uk-en-tiny",
+      "languagePairs": [
+        [
+          "uk",
+          "en"
+        ]
+      ],
+      "languages": [
+        "uk",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    },
+    {
+      "allowedHosts": [
+        "storage.googleapis.com"
+      ],
+      "capabilities": [
+        "translation"
+      ],
+      "engine": "bergamot",
+      "files": [
+        {
+          "compression": "gzip",
+          "name": "lex.50.50.zhen.s2t.bin",
+          "sha256": "b1bef5f75f5068877afdb2db0eeb670129165976bfa2af4889928f59c264b7b9",
+          "size": 4824122,
+          "unpackedSha256": "cdcad3592dc2bc4676c34c4d37203f7649ee989195cf083cbb60f1ea011f976b",
+          "unpackedSize": 9220016,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/zh-en/cjk_icu_base_LQeOIbF7Sbq3XA8lsRPotw/exported/lex.50.50.zhen.s2t.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "model.zhen.intgemm.alphas.bin",
+          "sha256": "820f50dc36b1e25c97208fff0470bae7fda62bd6f371c4c4bf94947a9de58497",
+          "size": 44369188,
+          "unpackedSha256": "3535442962ec8f4a553cc19b206befcac689ee9cddaea44fa91e21527fc30ac2",
+          "unpackedSize": 59504955,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/zh-en/cjk_icu_base_LQeOIbF7Sbq3XA8lsRPotw/exported/model.zhen.intgemm.alphas.bin.gz"
+        },
+        {
+          "compression": "gzip",
+          "name": "vocab.zhen.spm",
+          "sha256": "fd0cc08ddcbe480e3be06e6a86cb8aaf75f946263a5d9fc7d2773a197990cfb2",
+          "size": 738862,
+          "unpackedSha256": "dff594318ab7d8b7b60b844ab98ebe6b932ae8045fab15235404c787715965b3",
+          "unpackedSize": 1359697,
+          "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/zh-en/cjk_icu_base_LQeOIbF7Sbq3XA8lsRPotw/exported/vocab.zhen.spm.gz"
+        }
+      ],
+      "format": "bergamot",
+      "homepage": "https://github.com/mozilla/translations",
+      "id": "mozilla-zh-en-base",
+      "languagePairs": [
+        [
+          "zh",
+          "en"
+        ]
+      ],
+      "languages": [
+        "zh",
+        "en"
+      ],
+      "license": "MPL-2.0 (repository)",
+      "licenseUrl": "https://github.com/mozilla/translations#firefox-translations",
+      "publisher": "Mozilla"
+    }
+  ],
+  "registry": {
+    "generated": "2027-01-02T00:48:01Z",
+    "sha256": "c480772384be12702dd622cfb5904ae123d76c55bbcce3886defb1fe358b934c",
+    "url": "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/db/models.json"
+  }
 }

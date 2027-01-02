@@ -15,11 +15,18 @@
 #include <QJsonObject>
 #include <QSettings>
 #include <QSemaphore>
+#include <QSet>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QtTest>
+
+#include <algorithm>
+
+#ifdef LIGHTNING_AI_HAVE_ZLIB
+#include <zlib.h>
+#endif
 
 using lightning::ai::AiCatalog;
 using lightning::ai::AiEngineRegistry;
@@ -31,8 +38,10 @@ using lightning::ai::AiSettings;
 using lightning::ai::Capability;
 using lightning::ai::CatalogEntry;
 using lightning::ai::CatalogFile;
+using lightning::ai::GzipIntegrity;
 using lightning::ai::JobRequest;
 using lightning::ai::JobResult;
+using lightning::net::TransferError;
 
 namespace {
 
@@ -84,6 +93,13 @@ public:
         QFile file(modelPath);
         probeOk = file.open(QIODevice::ReadOnly)
             && file.read(9) == QByteArrayLiteral("MOCKMODEL");
+        bergamotRecord = {};
+        if (engineId == QLatin1String("bergamot")) {
+            QFile record(QDir(modelPath).filePath(QStringLiteral("model.json")));
+            if (record.open(QIODevice::ReadOnly))
+                bergamotRecord = QJsonDocument::fromJson(record.readAll()).object();
+            probeOk = !bergamotRecord.value(QStringLiteral("languagePairs")).toArray().isEmpty();
+        }
         if (!holdProbe)
             emitProbe();
         return lastProbeId;
@@ -99,7 +115,11 @@ public:
     {
         QJsonObject result;
         result.insert(QStringLiteral("ok"), probeOk);
-        if (probeOk) {
+        if (probeOk && engineId == QLatin1String("bergamot")) {
+            result = bergamotRecord;
+            result.insert(QStringLiteral("ok"), true);
+            result.insert(QStringLiteral("format"), QStringLiteral("bergamot"));
+        } else if (probeOk) {
             result.insert(QStringLiteral("format"), QStringLiteral("mock"));
             result.insert(QStringLiteral("languages"),
                           QJsonArray{ QStringLiteral("en") });
@@ -122,6 +142,7 @@ public:
     bool probeOk = false;
 
 private:
+    QJsonObject bergamotRecord;
     quint64 m_next = 0;
     quint64 m_nextRequest = 0;
 };
@@ -149,6 +170,39 @@ QByteArray mockBytes()
 QByteArray mockSha()
 {
     return QCryptographicHash::hash(mockBytes(), QCryptographicHash::Sha256).toHex();
+}
+
+QString sha256(const QByteArray &bytes)
+{
+    return QString::fromLatin1(
+        QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+}
+
+#ifdef LIGHTNING_AI_HAVE_ZLIB
+QByteArray gzipBytes(const QByteArray &bytes, int level = Z_DEFAULT_COMPRESSION)
+{
+    z_stream stream{};
+    if (deflateInit2(&stream, level, Z_DEFLATED, MAX_WBITS + 16, 8, Z_DEFAULT_STRATEGY) != Z_OK)
+        return {};
+    gz_header header{};
+    header.os = 255;
+    deflateSetHeader(&stream, &header);
+    QByteArray compressed(deflateBound(&stream, bytes.size()), Qt::Uninitialized);
+    stream.next_in = reinterpret_cast<Bytef *>(const_cast<char *>(bytes.constData()));
+    stream.avail_in = static_cast<uInt>(bytes.size());
+    stream.next_out = reinterpret_cast<Bytef *>(compressed.data());
+    stream.avail_out = static_cast<uInt>(compressed.size());
+    const int status = deflate(&stream, Z_FINISH);
+    compressed.resize(stream.total_out);
+    deflateEnd(&stream);
+    return status == Z_STREAM_END ? compressed : QByteArray();
+}
+#endif
+
+bool writeBytes(const QDir &directory, const QString &name, const QByteArray &bytes)
+{
+    QFile file(directory.filePath(name));
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
 }
 
 QJsonObject catalogFile(const QString &url)
@@ -253,6 +307,7 @@ private Q_SLOTS:
         m_registry.reset();
         QSettings().clear();
         QDir(storeRoot()).removeRecursively();
+        QFile::remove(m_runtimeDir.filePath(QStringLiteral("lightning-ai-bergamot")));
         m_factory.runtime.helloCalls = 0;
         m_factory.runtime.probes = 0;
         m_factory.runtime.holdHello = false;
@@ -356,6 +411,129 @@ private Q_SLOTS:
             &reason);
         QVERIFY(!entry);
         QCOMPARE(reason, QStringLiteral("host not allowed"));
+    }
+
+    void translationCatalogPinsEveryReleasedDirection()
+    {
+        makeManager();
+        const QStringList languages{
+            QStringLiteral("ar"), QStringLiteral("cs"), QStringLiteral("de"),
+            QStringLiteral("es"), QStringLiteral("et"), QStringLiteral("fi"),
+            QStringLiteral("fr"), QStringLiteral("he"), QStringLiteral("it"),
+            QStringLiteral("ja"), QStringLiteral("ko"), QStringLiteral("lt"),
+            QStringLiteral("lv"), QStringLiteral("nl"), QStringLiteral("pl"),
+            QStringLiteral("pt"), QStringLiteral("ru"), QStringLiteral("sv"),
+            QStringLiteral("tr"), QStringLiteral("uk"), QStringLiteral("zh"),
+        };
+        QSet<QString> directions;
+        const auto entries = m_manager->catalog().entries(Capability::Translation);
+        for (const CatalogEntry &entry : entries) {
+            if (!entry.id.startsWith(QLatin1String("mozilla-")))
+                continue;
+            QCOMPARE(entry.languagePairs.size(), 1);
+            const auto &pair = entry.languagePairs.first();
+            const QString direction = pair.first + QLatin1Char('-') + pair.second;
+            QVERIFY(!directions.contains(direction));
+            directions.insert(direction);
+            QCOMPARE(entry.allowedHosts, QStringList{QStringLiteral("storage.googleapis.com")});
+            QCOMPARE(entry.files.size(), direction == QLatin1String("en-ja")
+                                             || direction == QLatin1String("en-zh") ? 4 : 3);
+            for (const CatalogFile &file : entry.files) {
+                QVERIFY(file.gzip);
+                QVERIFY(file.gzip->size > 0);
+                QCOMPARE(file.gzip->sha256.size(), 64);
+                QVERIFY(file.url.endsWith(file.name + QStringLiteral(".gz")));
+            }
+        }
+        QCOMPARE(directions.size(), languages.size() * 2);
+        for (const QString &language : languages) {
+            QVERIFY(directions.contains(QStringLiteral("en-") + language));
+            QVERIFY(directions.contains(language + QStringLiteral("-en")));
+        }
+        const auto models = m_manager->models(Capability::Translation);
+        const auto german = std::find_if(models.cbegin(), models.cend(), [](const auto &model) {
+            return model.id.startsWith(QLatin1String("mozilla-en-de-"));
+        });
+        QVERIFY(german != models.cend());
+        QCOMPARE(german->displayName, QStringLiteral("English to German"));
+    }
+
+    void catalogRequiresBothUnpackedPins()
+    {
+        auto file = catalogFile(QStringLiteral("https://example.org/mock-model.bin.gz"));
+        file.insert(QStringLiteral("compression"), QStringLiteral("gzip"));
+        QVERIFY(!AiCatalog::parseEntry(validEntry(file)));
+        file.insert(QStringLiteral("unpackedSize"), 20);
+        QVERIFY(!AiCatalog::parseEntry(validEntry(file)));
+        file.insert(QStringLiteral("unpackedSha256"), sha256("example"));
+        const auto valid = AiCatalog::parseEntry(validEntry(file));
+        QVERIFY(valid);
+        QCOMPARE(valid->files.first().installedSize(), 20);
+        QCOMPARE(valid->files.first().size, 9);
+        file.insert(QStringLiteral("compression"), QStringLiteral("zip"));
+        QVERIFY(!AiCatalog::parseEntry(validEntry(file)));
+        file.remove(QStringLiteral("compression"));
+        QVERIFY(!AiCatalog::parseEntry(validEntry(file)));
+    }
+
+    void gzipChecksBytesAndBounds_data()
+    {
+        QTest::addColumn<QString>("condition");
+        QTest::addColumn<int>("error");
+        QTest::newRow("valid") << QString() << int(TransferError::None);
+        QTest::newRow("compressed-size") << QStringLiteral("compressed-size") << int(TransferError::SizeMismatch);
+        QTest::newRow("compressed-hash") << QStringLiteral("compressed-hash") << int(TransferError::HashMismatch);
+        QTest::newRow("overrun") << QStringLiteral("overrun") << int(TransferError::SizeExceeded);
+        QTest::newRow("underrun") << QStringLiteral("underrun") << int(TransferError::SizeMismatch);
+        QTest::newRow("unpacked-hash") << QStringLiteral("unpacked-hash") << int(TransferError::HashMismatch);
+        QTest::newRow("truncated") << QStringLiteral("truncated") << int(TransferError::HashMismatch);
+        QTest::newRow("trailing") << QStringLiteral("trailing") << int(TransferError::HashMismatch);
+    }
+
+    void gzipChecksBytesAndBounds()
+    {
+#ifndef LIGHTNING_AI_HAVE_ZLIB
+        QSKIP("zlib is unavailable in this build");
+#else
+        QFETCH(QString, condition);
+        QFETCH(int, error);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString target = directory.filePath(QStringLiteral("model.bin"));
+        const QByteArray text(128 * 1024, 'x');
+        QByteArray packed = gzipBytes(text);
+        QVERIFY(!packed.isEmpty());
+        if (condition == QLatin1String("truncated"))
+            packed.chop(1);
+        if (condition == QLatin1String("trailing"))
+            packed += '!';
+        GzipIntegrity expected{text.size(), sha256(text)};
+        if (condition == QLatin1String("overrun"))
+            --expected.size;
+        if (condition == QLatin1String("underrun"))
+            ++expected.size;
+        if (condition == QLatin1String("unpacked-hash"))
+            expected.sha256 = sha256("wrong");
+        const qint64 packedSize = packed.size() + (condition == QLatin1String("compressed-size"));
+        const QString packedHash = sha256(condition == QLatin1String("compressed-hash")
+                                             ? QByteArray("wrong") : packed);
+        AiModelDownloader downloader(nullptr, {QStringLiteral("example.org")});
+        QSignalSpy finished(&downloader, &AiModelDownloader::finished);
+        downloader.deliverForTest(QUrl(QStringLiteral("https://example.org/model.bin.gz")),
+                                  packedSize, packedHash.toLatin1(), target, packed, expected);
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(finished.first().at(1).toInt(), error);
+        QVERIFY(!QFile::exists(target + QStringLiteral(".part")));
+        if (error == int(TransferError::None)) {
+            QFile output(target);
+            QVERIFY(output.open(QIODevice::ReadOnly));
+            QCOMPARE(output.readAll(), text);
+        } else {
+            QVERIFY(!QFile::exists(target));
+        }
+        QTRY_VERIFY(QDir(directory.path()).entryList(
+            {QStringLiteral(".unpack-*")}, QDir::Dirs | QDir::Hidden).isEmpty());
+#endif
     }
 
     void summarizationCatalogEntryIsValid()
@@ -631,6 +809,237 @@ private Q_SLOTS:
         QCOMPARE(args.at(2).toString(), QStringLiteral("insufficient_space"));
         QVERIFY(!QFile::exists(storeRoot()
                                + QStringLiteral("/mock/mock-model/model.json")));
+    }
+
+    void translationDiskCheckCountsTemporaryArchive()
+    {
+        makeManager();
+        const QString id = QStringLiteral("mozilla-en-de-base-memory");
+        const auto entry = m_manager->catalog().entry(id);
+        QVERIFY(entry);
+        qint64 transferSize = 0;
+        qint64 installedSize = 0;
+        for (const CatalogFile &file : entry->files) {
+            transferSize += file.size;
+            installedSize += file.installedSize();
+        }
+        m_manager->setFreeSpaceFunctionForTest([transferSize, installedSize](const QString &) {
+            return qint64(1.11 * qMax(transferSize, installedSize));
+        });
+        m_manager->setOfflineFilesForTest(id, {});
+        QSignalSpy finished(m_manager.get(), &AiModelManager::downloadFinished);
+        QVERIFY(!m_manager->startDownload(id));
+        QCOMPARE(finished.size(), 1);
+        QCOMPARE(finished.first().at(2).toString(), QStringLiteral("insufficient_space"));
+    }
+
+    void compressedBundleCancelsAndRetries()
+    {
+#ifndef LIGHTNING_AI_HAVE_ZLIB
+        QSKIP("zlib is unavailable in this build");
+#else
+        makeManager();
+        const QString id = QStringLiteral("mock-bergamot-gzip");
+        const auto entry = m_manager->catalog().entry(id);
+        QVERIFY(entry);
+        const QList<QByteArray> payloads{"model", "lex", "source", "target"};
+        QList<QByteArray> compressed;
+        for (const QByteArray &payload : payloads)
+            compressed.append(gzipBytes(payload, Z_NO_COMPRESSION));
+        QCOMPARE(entry->files.size(), compressed.size());
+        for (qsizetype i = 0; i < compressed.size(); ++i)
+            QCOMPARE(entry->files.at(i).sha256, sha256(compressed.at(i)));
+
+        m_manager->setOfflineFilesForTest(id, compressed);
+        QSignalSpy progress(m_manager.get(), &AiModelManager::downloadProgress);
+        QSignalSpy finished(m_manager.get(), &AiModelManager::downloadFinished);
+        QVERIFY(m_manager->startDownload(id));
+        QVERIFY(m_manager->isDownloading(id));
+        m_manager->cancelDownload(id);
+        QCOMPARE(finished.size(), 1);
+        QCOMPARE(finished.takeFirst().at(2).toString(), QStringLiteral("cancelled"));
+        QVERIFY(m_manager->modelPath(id).isEmpty());
+
+        progress.clear();
+        QVERIFY(m_manager->startDownload(id));
+        QTRY_COMPARE(finished.size(), 1);
+        const auto result = finished.takeFirst();
+        QVERIFY2(result.at(1).toBool(), qPrintable(result.at(3).toString()));
+        QCOMPARE(progress.size(), compressed.size());
+        QCOMPARE(progress.last().at(1).toLongLong(), progress.last().at(2).toLongLong());
+        qint64 received = 0;
+        qint64 installed = 0;
+        const QDir directory(m_manager->modelPath(id));
+        for (qsizetype i = 0; i < payloads.size(); ++i) {
+            received += compressed.at(i).size();
+            installed += payloads.at(i).size();
+            QCOMPARE(progress.at(i).at(1).toLongLong(), received);
+            QFile file(directory.filePath(entry->files.at(i).name));
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QCOMPARE(file.readAll(), payloads.at(i));
+        }
+        const auto model = m_manager->model(id);
+        QVERIFY(model);
+        QCOMPARE(model->displayName, QStringLiteral("English to Japanese"));
+        QCOMPARE(model->sizeBytes, installed);
+        QFile record(directory.filePath(QStringLiteral("model.json")));
+        QVERIFY(record.open(QIODevice::ReadOnly));
+        const auto files = QJsonDocument::fromJson(record.readAll())
+                               .object().value(QStringLiteral("files")).toArray();
+        QCOMPARE(files.size(), payloads.size());
+        for (qsizetype i = 0; i < files.size(); ++i) {
+            const auto file = files.at(i).toObject();
+            QCOMPARE(file.value(QStringLiteral("size")).toInteger(), payloads.at(i).size());
+            QCOMPARE(file.value(QStringLiteral("sha256")).toString(), sha256(payloads.at(i)));
+        }
+        QFile config(directory.filePath(QStringLiteral("config.yml")));
+        QVERIFY(config.open(QIODevice::ReadOnly));
+        QVERIFY(config.readAll().contains("vocabs: [srcvocab.enja.spm, trgvocab.enja.spm]"));
+        QTRY_VERIFY(directory.entryList({QStringLiteral("*.part"), QStringLiteral(".unpack-*")},
+                                       QDir::Files | QDir::Dirs | QDir::Hidden).isEmpty());
+#endif
+    }
+
+    void importTranslationFolder_data()
+    {
+        QTest::addColumn<QString>("token");
+        QTest::addColumn<QStringList>("languages");
+        QTest::addColumn<bool>("split");
+        QTest::addColumn<bool>("compressed");
+        QTest::newRow("compact") << QStringLiteral("ende")
+            << (QStringList{QStringLiteral("en"), QStringLiteral("de")}) << false << false;
+        QTest::newRow("hyphen") << QStringLiteral("de-en")
+            << (QStringList{QStringLiteral("de"), QStringLiteral("en")}) << false << false;
+        QTest::newRow("regions") << QStringLiteral("en_US-pt-BR")
+            << (QStringList{QStringLiteral("en-US"), QStringLiteral("pt-BR")}) << false << false;
+        QTest::newRow("script-and-region") << QStringLiteral("zh-Hans.en-GB")
+            << (QStringList{QStringLiteral("zh-Hans"), QStringLiteral("en-GB")}) << true << false;
+        QTest::newRow("split-gzip") << QStringLiteral("enja")
+            << (QStringList{QStringLiteral("en"), QStringLiteral("ja")}) << true << true;
+    }
+
+    void importTranslationFolder()
+    {
+        QFETCH(QString, token);
+        QFETCH(QStringList, languages);
+        QFETCH(bool, split);
+        QFETCH(bool, compressed);
+#ifndef LIGHTNING_AI_HAVE_ZLIB
+        if (compressed)
+            QSKIP("zlib is unavailable in this build");
+#endif
+        makeManager();
+        QFile runtime(m_runtimeDir.filePath(QStringLiteral("lightning-ai-bergamot")));
+        QVERIFY(runtime.open(QIODevice::WriteOnly));
+        QVERIFY(runtime.write("#!/bin/sh\n") > 0);
+        runtime.close();
+        m_factory.runtime.formats = {QStringLiteral("bergamot")};
+
+        QTemporaryDir source;
+        QVERIFY(source.isValid());
+        const QString modelName = QStringLiteral("model.%1.intgemm.alphas.bin").arg(token);
+        const QString shortlist = QStringLiteral("lex.50.50.%1.s2t.bin").arg(token);
+        const QString sourceVocab = (split ? QStringLiteral("srcvocab.%1.spm")
+                                           : QStringLiteral("vocab.%1.spm")).arg(token);
+        const QString targetVocab = split ? QStringLiteral("trgvocab.%1.spm").arg(token) : sourceVocab;
+        QStringList names{modelName, shortlist, sourceVocab};
+        if (split)
+            names.append(targetVocab);
+        const QByteArray text("contents");
+        for (const QString &name : names) {
+#ifdef LIGHTNING_AI_HAVE_ZLIB
+            if (compressed) {
+                const QByteArray archive = gzipBytes(text);
+                QVERIFY(!archive.isEmpty());
+                QVERIFY(writeBytes(QDir(source.path()), name + QStringLiteral(".gz"), archive));
+                continue;
+            }
+#endif
+            QVERIFY(writeBytes(QDir(source.path()), name, text));
+        }
+        QVERIFY(writeBytes(QDir(source.path()), QStringLiteral("model.json"), "{}"));
+        QSignalSpy finished(m_manager.get(), &AiModelManager::importFinished);
+        m_manager->importModel(source.path(), Capability::Translation);
+        QTRY_COMPARE(finished.size(), 1);
+        const auto result = finished.takeFirst();
+        QVERIFY2(result.at(1).toBool(), qPrintable(result.at(3).toString()));
+        const QString id = result.at(0).toString();
+        const auto model = m_manager->model(id);
+        QVERIFY(model);
+        QCOMPARE(model->languages, languages);
+        QCOMPARE(model->languagePairs.size(), 1);
+        QCOMPARE(model->languagePairs.first(), qMakePair(languages.at(0), languages.at(1)));
+        QCOMPARE(model->sizeBytes, text.size() * names.size());
+        QVERIFY(model->imported);
+        QVERIFY(!model->displayName.contains(QLatin1String("Bergamot")));
+        if (token == QLatin1String("ende"))
+            QCOMPARE(model->displayName, QStringLiteral("English to German"));
+        const QDir installed(m_manager->modelPath(id));
+        for (const QString &name : names) {
+            QFile file(installed.filePath(name));
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QCOMPARE(file.readAll(), text);
+        }
+        QVERIFY(installed.entryList({QStringLiteral("*.gz")}, QDir::Files).isEmpty());
+        QFile config(installed.filePath(QStringLiteral("config.yml")));
+        QVERIFY(config.open(QIODevice::ReadOnly));
+        QVERIFY(config.readAll().contains(QStringLiteral("vocabs: [%1, %2]")
+                                             .arg(sourceVocab, targetVocab).toUtf8()));
+    }
+
+    void incompleteTranslationFolderNamesMissingFile_data()
+    {
+        QTest::addColumn<QString>("missing");
+        QTest::newRow("model") << QStringLiteral("model");
+        QTest::newRow("shortlist") << QStringLiteral("lex");
+        QTest::newRow("source-vocab") << QStringLiteral("srcvocab");
+        QTest::newRow("target-vocab") << QStringLiteral("trgvocab");
+    }
+
+    void incompleteTranslationFolderNamesMissingFile()
+    {
+        QFETCH(QString, missing);
+        makeManager();
+        QTemporaryDir source;
+        QVERIFY(source.isValid());
+        const QStringList names{QStringLiteral("model.enja.intgemm.alphas.bin"),
+                                QStringLiteral("lex.50.50.enja.s2t.bin"),
+                                QStringLiteral("srcvocab.enja.spm"),
+                                QStringLiteral("trgvocab.enja.spm")};
+        for (const QString &name : names) {
+            if (!name.startsWith(missing + QLatin1Char('.')))
+                QVERIFY(writeBytes(QDir(source.path()), name, "contents"));
+        }
+        QSignalSpy finished(m_manager.get(), &AiModelManager::importFinished);
+        m_manager->importModel(source.path(), Capability::Translation);
+        QTRY_COMPARE(finished.size(), 1);
+        const auto result = finished.takeFirst();
+        QCOMPARE(result.at(2).toString(), QStringLiteral("model_incompatible"));
+        QVERIFY(result.at(3).toString().contains(missing + QStringLiteral(".*.")));
+        QCOMPARE(m_factory.runtime.probes, 0);
+    }
+
+    void gzipImportBoundsExpandedBytes()
+    {
+#ifndef LIGHTNING_AI_HAVE_ZLIB
+        QSKIP("zlib is unavailable in this build");
+#else
+        makeManager();
+        QTemporaryDir source;
+        QVERIFY(source.isValid());
+        const QByteArray archive = gzipBytes(QByteArray(128 * 1024, 'x'));
+        QVERIFY(!archive.isEmpty());
+        const QDir dir(source.path());
+        QVERIFY(writeBytes(dir, QStringLiteral("model.ende.intgemm.alphas.bin.gz"), archive));
+        QVERIFY(writeBytes(dir, QStringLiteral("lex.ende.s2t.bin"), "lex"));
+        QVERIFY(writeBytes(dir, QStringLiteral("vocab.ende.spm"), "vocab"));
+        m_manager->setMaxImportBytesForTest(archive.size() + 8);
+        QSignalSpy finished(m_manager.get(), &AiModelManager::importFinished);
+        m_manager->importModel(source.path(), Capability::Translation);
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(finished.first().at(2).toString(), QStringLiteral("input_too_large"));
+        QVERIFY(QDir(storeRoot()).entryList({QStringLiteral("staging-*")}, QDir::Dirs).isEmpty());
+#endif
     }
 
     void importInstallsUnderAGeneratedId()
