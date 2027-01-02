@@ -1304,7 +1304,7 @@ ApplicationWindow {
                 if (c && c.visible && c.height > 0 && c.width > 0
                         && window.contentItem) {
                     var top = c.mapToItem(window.contentItem, 0, 0).y
-                    var clearance = Math.max(0, window.contentItem.height - top)
+                    var clearance = Math.max(0, window.height - window.contentItem.y - top)
                     if (clearance > next)
                         next = clearance
                 }
@@ -1322,6 +1322,7 @@ ApplicationWindow {
         enabled: cornerPassiveHost.height > 0 || incomingCallHost.height > 0
         function onCountChanged() { Qt.callLater(window.refreshComposerClearance) }
         function onFocusedPaneChanged() { Qt.callLater(window.refreshComposerClearance) }
+        function onModelReset() { Qt.callLater(window.refreshComposerClearance) }
     }
     Timer {
         interval: 250
