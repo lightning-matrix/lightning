@@ -1580,6 +1580,54 @@ private Q_SLOTS:
         QCOMPARE(resumed.items().size(), 1);
     }
 
+    void downloadRecordsPaneIdAndPreservesItAcrossRetry()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        Fixture f(dir.path());
+        f.downloads->download(QStringLiteral("$doc"),
+                              QStringLiteral("report.pdf"),
+                              QStringLiteral("application/pdf"),
+                              QString(), QStringLiteral("p2"));
+        QTRY_COMPARE(f.client.fetches.size(), 1);
+        QCOMPARE(f.downloads->items().value(0).toMap()
+                     .value(QStringLiteral("paneId")).toString(),
+                 QStringLiteral("p2"));
+
+        f.client.fail(f.client.fetches.at(0).opId, QStringLiteral("network"));
+        QTRY_COMPARE(f.downloads->items().value(0).toMap()
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("failed"));
+        const int failedId = f.downloads->items().value(0).toMap()
+                                 .value(QStringLiteral("id")).toInt();
+        f.downloads->retry(failedId);
+        QTRY_COMPARE(f.client.fetches.size(), 2);
+        QCOMPARE(f.downloads->items().value(0).toMap()
+                     .value(QStringLiteral("paneId")).toString(),
+                 QStringLiteral("p2"));
+        f.client.succeed(f.client.fetches.at(1).opId, "pdf");
+        QTRY_COMPARE(f.downloads->items().value(0).toMap()
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("done"));
+        QCOMPARE(f.downloads->items().value(0).toMap()
+                     .value(QStringLiteral("paneId")).toString(),
+                 QStringLiteral("p2"));
+
+        f.answer = QUrl::fromLocalFile(dir.filePath(QStringLiteral("saved.pdf")));
+        f.downloads->saveAs(QStringLiteral("$doc2"),
+                            QStringLiteral("saved.pdf"),
+                            QStringLiteral("application/pdf"),
+                            QString(), nullptr, QStringLiteral("p3"));
+        QTRY_COMPARE(f.client.fetches.size(), 3);
+        f.client.succeed(f.client.fetches.at(2).opId, "pdf");
+        QTRY_COMPARE(f.downloads->items().value(1).toMap()
+                         .value(QStringLiteral("state")).toString(),
+                     QStringLiteral("done"));
+        QCOMPARE(f.downloads->items().value(1).toMap()
+                     .value(QStringLiteral("paneId")).toString(),
+                 QStringLiteral("p3"));
+    }
+
 
 private:
     struct Fixture

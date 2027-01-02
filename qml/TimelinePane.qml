@@ -127,13 +127,14 @@ Rectangle {
     function startDownload(mediaKey, filename, mime, ask, surface, msgtype) {
         if (!mediaKey || mediaKey.length === 0 || !app.downloads)
             return
+        var paneId = root.pane ? root.pane.paneId : ""
         DownloadNotices.begin(mediaKey, surface || "")
         if (ask === true)
             app.downloads.saveAs(mediaKey, filename || "", mime || "",
-                                 msgtype || "")
+                                 msgtype || "", null, paneId)
         else
             app.downloads.download(mediaKey, filename || "", mime || "",
-                                   msgtype || "")
+                                   msgtype || "", paneId)
     }
     color: AppTheme.timelineBackground
 
@@ -9124,6 +9125,7 @@ Rectangle {
     PaneDownloadsCard {
         id: downloadsCard
         z: 299
+        paneId: root.pane ? root.pane.paneId : ""
         safeArea: root.chatSafeArea
         avoid: voiceCardProxy
     }

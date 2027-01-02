@@ -2135,6 +2135,7 @@ Item {
         sourceComponent: AttachmentDownloadNotice {
             items: root.attachmentDownloads
             mediaKey: model.mediaKey || ""
+            paneId: root.pane ? root.pane.paneId : ""
             surface: root.timelineView && root.timelineView.downloadSurface
                      ? root.timelineView.downloadSurface : "main"
             eligible: root.rowOnScreen && mediaBox.visible && root.fileCardRow

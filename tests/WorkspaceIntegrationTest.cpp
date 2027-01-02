@@ -3,6 +3,7 @@
 
 #include "app/AppController.h"
 #include "app/ConversationPane.h"
+#include "app/DownloadsController.h"
 #include "app/PaneManager.h"
 #include "app/SettingsManager.h"
 #include "app/WorkspaceController.h"
@@ -22,6 +23,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJSValue>
+#include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -91,6 +93,24 @@ QStringList modelBodies(TimelineModel *model)
 QStringList paneBodies(ConversationPane *pane)
 {
     return modelBodies(pane ? pane->timeline() : nullptr);
+}
+
+QVariantList asList(const QVariant &value)
+{
+    if (value.metaType().id() == qMetaTypeId<QJSValue>())
+        return value.value<QJSValue>().toVariant().toList();
+    return value.toList();
+}
+
+QVariantMap findAction(const QVariant &actions, const QString &id)
+{
+    const QVariantList rows = asList(actions);
+    for (const QVariant &row : rows) {
+        const QVariantMap map = row.toMap();
+        if (map.value(QStringLiteral("id")).toString() == id)
+            return map;
+    }
+    return {};
 }
 
 QByteArray workspaceJson(const QString &focus,
@@ -832,6 +852,347 @@ private Q_SLOTS:
         QCOMPARE(pane->timeline()->roomId(), target);
         QCOMPARE(pane->timeline()->rowCount(), rows);
         QVERIFY(!pane->timeline()->pendingReload());
+    }
+
+    void sameRoomPanesKeepDraftsAcrossSwitchCloseAndQuit()
+    {
+        QVERIFY(startMock({}, true, true, false));
+        auto *mock = this->mock();
+        QVERIFY(mock);
+        const QString root = firstThreadRoot(mock, kGeneral);
+        QVERIFY(!root.isEmpty());
+        const QString threadKey =
+            MatrixClient::threadTimelineId(kGeneral, root);
+
+        m_app->setCurrentRoomId(kGeneral);
+        QTRY_COMPARE(m_app->panes()->rowCount(), 1);
+        ConversationPane *p1 = m_app->focusedPane();
+        QVERIFY(p1);
+        p1->composer()->setText(QStringLiteral("sent from room"));
+        p1->composer()->preserveDraft();
+
+        m_app->workspaces()->openInNewPane(kGeneral, root);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
+        ConversationPane *p2 = m_app->panes()->panes().at(1);
+        QVERIFY(p2 && p2 != p1);
+        QTRY_COMPARE_WITH_TIMEOUT(p2->thread()->state(),
+                                  ThreadController::Ready, 3000);
+        QCOMPARE(p2->composer()->roomId(), kGeneral);
+        QCOMPARE(p2->composer()->text(), QStringLiteral("sent from room"));
+
+        QVERIFY(m_app->panes()->focusPane(p1->paneId()));
+        p1->composer()->send();
+        QVERIFY(p1->composer()->text().isEmpty());
+        QVERIFY(m_app->settings()->roomDraft(kGeneral).isEmpty());
+
+        QVERIFY(m_app->workspaces()->replacePaneTarget(p2->paneId(), kDevs));
+        QTRY_COMPARE_WITH_TIMEOUT(p2->roomId(), kDevs, 3000);
+        QVERIFY(m_app->settings()->roomDraft(kGeneral).isEmpty());
+
+        QVERIFY(m_app->workspaces()->replacePaneTarget(p2->paneId(),
+                                                       kGeneral, root));
+        QTRY_VERIFY_WITH_TIMEOUT(p2->roomId() == kGeneral
+                                     && p2->threadRootId() == root
+                                     && p2->thread()->state()
+                                            == ThreadController::Ready,
+                                 3000);
+        QVERIFY(p2->composer()->text().isEmpty());
+
+        p1->composer()->setText(QStringLiteral("still writing in room"));
+        p2->thread()->setText(QStringLiteral("still writing in thread"));
+        QVERIFY(m_app->workspaces()->closePane(p2->paneId()));
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 1, 3000);
+        QCOMPARE(p1->composer()->text(),
+                 QStringLiteral("still writing in room"));
+        QCOMPARE(m_app->settings()->roomDraft(threadKey)
+                     .value(QStringLiteral("text")).toString(),
+                 QStringLiteral("still writing in thread"));
+
+        m_app->workspaces()->openInNewPane(kGeneral, root);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
+        ConversationPane *tp = m_app->panes()->panes().at(1);
+        QTRY_COMPARE_WITH_TIMEOUT(tp->thread()->state(),
+                                  ThreadController::Ready, 3000);
+        QCOMPARE(tp->thread()->text(),
+                 QStringLiteral("still writing in thread"));
+
+        p1->composer()->setText(QStringLiteral("kept across primary adoption"));
+        tp->thread()->setText(QStringLiteral("thread kept across adoption"));
+        QVERIFY(m_app->workspaces()->closePane(p1->paneId()));
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 1, 3000);
+        ConversationPane *sole = m_app->focusedPane();
+        QVERIFY(sole);
+        QCOMPARE(m_app->settings()->roomDraft(kGeneral)
+                     .value(QStringLiteral("text")).toString(),
+                 QStringLiteral("kept across primary adoption"));
+        QTRY_COMPARE_WITH_TIMEOUT(sole->thread()->text(),
+                                  QStringLiteral("thread kept across adoption"),
+                                  3000);
+
+        m_app->workspaces()->openInNewPane(kGeneral);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
+        ConversationPane *roomPane = nullptr;
+        ConversationPane *threadPane = nullptr;
+        for (ConversationPane *pane : m_app->panes()->panes()) {
+            if (pane->threadRootId().isEmpty())
+                roomPane = pane;
+            else
+                threadPane = pane;
+        }
+        QVERIFY(roomPane && threadPane);
+        roomPane->composer()->setText(QStringLiteral("room draft at quit"));
+        threadPane->thread()->setText(QStringLiteral("thread draft at quit"));
+        m_app->prepareForShutdown();
+        QCOMPARE(m_app->settings()->roomDraft(kGeneral)
+                     .value(QStringLiteral("text")).toString(),
+                 QStringLiteral("room draft at quit"));
+        QCOMPARE(m_app->settings()->roomDraft(threadKey)
+                     .value(QStringLiteral("text")).toString(),
+                 QStringLiteral("thread draft at quit"));
+    }
+
+    void downloadsCardShowsOnlyInOriginatingPaneAndFallsBackOnClose()
+    {
+        QVERIFY(startMock());
+        auto *mock = this->mock();
+        QVERIFY(mock);
+        QTemporaryDir dlDir;
+        QVERIFY(dlDir.isValid());
+        m_app->settings()->setDownloadFolder(dlDir.path());
+        m_app->settings()->setAlwaysAskWhereToSave(false);
+        m_app->downloads()->setSandboxForTest(DownloadsController::Sandbox{});
+        mock->setSupportsMediaBridgeForTest(true);
+        mock->setMediaBytesForTest(QStringLiteral("$doc-pane2"),
+                                   QByteArray("hello"),
+                                   QStringLiteral("text/plain"));
+        mock->setMediaBytesForTest(QStringLiteral("$doc-pane3"),
+                                   QByteArray("world"),
+                                   QStringLiteral("text/plain"));
+
+        m_app->setCurrentRoomId(kGeneral);
+        QTRY_COMPARE(m_app->panes()->rowCount(), 1);
+        m_app->workspaces()->openInNewPane(kDevs);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
+
+        ConversationPane *p1 = m_app->panes()->paneForRoom(kGeneral);
+        ConversationPane *p2 = m_app->panes()->paneForRoom(kDevs);
+        QVERIFY(p1 && p2);
+        QTRY_VERIFY_WITH_TIMEOUT(timelineItem(p1->paneId())
+                                     && timelineItem(p2->paneId()),
+                                 3000);
+        QQuickItem *card1 = findItem(timelineItem(p1->paneId()),
+                                     QStringLiteral("paneDownloadsCard"));
+        QQuickItem *card2 = findItem(timelineItem(p2->paneId()),
+                                     QStringLiteral("paneDownloadsCard"));
+        QVERIFY(card1 && card2);
+
+        QVERIFY(QMetaObject::invokeMethod(
+            timelineItem(p2->paneId()), "startDownload",
+            Q_ARG(QVariant, QStringLiteral("$doc-pane2")),
+            Q_ARG(QVariant, QStringLiteral("notes.txt")),
+            Q_ARG(QVariant, QStringLiteral("text/plain")),
+            Q_ARG(QVariant, false),
+            Q_ARG(QVariant, QStringLiteral("main")),
+            Q_ARG(QVariant, QStringLiteral("file"))));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            m_app->downloads()->items().size() == 1
+                && m_app->downloads()->items().first().toMap()
+                       .value(QStringLiteral("state")).toString()
+                       == QLatin1String("done"),
+            3000);
+        QTRY_COMPARE(asList(card2->property("items")).size(), 1);
+        QCOMPARE(asList(card1->property("items")).size(), 0);
+
+        QVERIFY(m_app->panes()->focusPane(p1->paneId()));
+        QCoreApplication::processEvents();
+        QCOMPARE(asList(card2->property("items")).size(), 1);
+        QCOMPARE(asList(card1->property("items")).size(), 0);
+
+        QVERIFY(m_app->workspaces()->closePane(p2->paneId()));
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 1, 3000);
+        QTRY_COMPARE(asList(card1->property("items")).size(), 1);
+
+        const int firstId = m_app->downloads()->items().first().toMap()
+                                .value(QStringLiteral("id")).toInt();
+        m_app->downloads()->dismiss(firstId);
+        QTRY_VERIFY(m_app->downloads()->items().isEmpty());
+
+        m_app->workspaces()->openInNewPane(kDevs);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
+        ConversationPane *pSecond = m_app->panes()->paneForRoom(kDevs);
+        QVERIFY(pSecond);
+        QTRY_VERIFY_WITH_TIMEOUT(timelineItem(pSecond->paneId()) != nullptr,
+                                 3000);
+        QQuickItem *cardSecond = findItem(timelineItem(pSecond->paneId()),
+                                          QStringLiteral("paneDownloadsCard"));
+        QVERIFY(cardSecond);
+        QVERIFY(QMetaObject::invokeMethod(
+            timelineItem(pSecond->paneId()), "startDownload",
+            Q_ARG(QVariant, QStringLiteral("$doc-pane3")),
+            Q_ARG(QVariant, QStringLiteral("second.txt")),
+            Q_ARG(QVariant, QStringLiteral("text/plain")),
+            Q_ARG(QVariant, false),
+            Q_ARG(QVariant, QStringLiteral("main")),
+            Q_ARG(QVariant, QStringLiteral("file"))));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            m_app->downloads()->items().size() == 1
+                && m_app->downloads()->items().first().toMap()
+                       .value(QStringLiteral("state")).toString()
+                       == QLatin1String("done"),
+            3000);
+        QTRY_COMPARE(asList(cardSecond->property("items")).size(), 1);
+        QCOMPARE(asList(card1->property("items")).size(), 0);
+
+        QVERIFY(m_app->workspaces()->closePane(p1->paneId()));
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 1, 3000);
+        QQuickItem *adoptedCard = findItem(
+            timelineItem(m_app->focusedPane()->paneId()),
+            QStringLiteral("paneDownloadsCard"));
+        QVERIFY(adoptedCard);
+        QTRY_COMPARE(asList(adoptedCard->property("items")).size(), 1);
+    }
+
+    void openCurrentRoomInNewPaneIsDisabledWhenAlreadyOpen()
+    {
+        QVERIFY(startMock());
+        auto *mock = this->mock();
+        QVERIFY(mock);
+        const QString root = firstThreadRoot(mock, kGeneral);
+        QVERIFY(!root.isEmpty());
+
+        QObject *switcher = m_root->findChild<QObject *>(
+            QStringLiteral("quickSwitcher"));
+        QVERIFY(switcher);
+
+        m_app->setCurrentRoomId(kGeneral);
+        QTRY_COMPARE(m_app->panes()->rowCount(), 1);
+        QVERIFY(!m_app->workspaces()->canOpenCurrentRoomInNewPane());
+        QCOMPARE(m_app->workspaces()->openCurrentRoomInNewPaneReason(),
+                 QStringLiteral("Already open in this pane"));
+        const QVariantMap samePaneAction = findAction(
+            switcher->property("commandActions"), QStringLiteral("pane-open"));
+        QVERIFY(!samePaneAction.isEmpty());
+        QCOMPARE(samePaneAction.value(QStringLiteral("enabled")).toBool(),
+                 false);
+        QCOMPARE(samePaneAction.value(QStringLiteral("subtitle")).toString(),
+                 QStringLiteral("Already open in this pane"));
+
+        m_app->workspaces()->openInNewPane(kGeneral, root);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
+        QCOMPARE(m_app->focusedPane()->roomId(), kGeneral);
+        QCOMPARE(m_app->focusedPane()->threadRootId(), root);
+        QVERIFY(!m_app->workspaces()->canOpenCurrentRoomInNewPane());
+        QCOMPARE(m_app->workspaces()->openCurrentRoomInNewPaneReason(),
+                 QStringLiteral("Already open in another pane"));
+        QTRY_COMPARE(
+            findAction(switcher->property("commandActions"),
+                       QStringLiteral("pane-open"))
+                .value(QStringLiteral("subtitle")).toString(),
+            QStringLiteral("Already open in another pane"));
+        QCOMPARE(
+            findAction(switcher->property("commandActions"),
+                       QStringLiteral("pane-open"))
+                .value(QStringLiteral("enabled")).toBool(),
+            false);
+
+        QVERIFY(m_app->workspaces()->replacePaneTarget(QStringLiteral("p1"),
+                                                       kDevs));
+        QTRY_COMPARE(
+            m_app->panes()->paneForId(QStringLiteral("p1"))->roomId(), kDevs);
+        QVERIFY(m_app->panes()->focusPane(QStringLiteral("p2")));
+        QTRY_VERIFY(m_app->workspaces()->canOpenCurrentRoomInNewPane());
+        QCOMPARE(m_app->workspaces()->openCurrentRoomInNewPaneReason(),
+                 QString());
+        const QVariantMap enabledAction = findAction(
+            switcher->property("commandActions"), QStringLiteral("pane-open"));
+        QCOMPARE(enabledAction.value(QStringLiteral("enabled")).toBool(), true);
+        QCOMPARE(enabledAction.value(QStringLiteral("subtitle")).toString(),
+                 QString());
+
+        m_app->workspaces()->openInNewPane(m_app->currentRoomId(), QString());
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 3, 3000);
+        QVERIFY(!m_app->workspaces()->canOpenCurrentRoomInNewPane());
+        QCOMPARE(m_app->workspaces()->openCurrentRoomInNewPaneReason(),
+                 QStringLiteral("Already open in this pane"));
+    }
+
+    void verifySessionCardClearsPaneTwoMessageBoxAt640x480()
+    {
+        QVERIFY(startMock({}, true, true, false));
+        auto mainEngine = std::make_unique<QQmlApplicationEngine>();
+        mainEngine->rootContext()->setContextProperty(QStringLiteral("app"),
+                                                      m_app);
+        QSignalSpy createdSpy(mainEngine.get(),
+                              &QQmlApplicationEngine::objectCreated);
+        mainEngine->loadFromModule(QStringLiteral("MatrixClient"),
+                                   QStringLiteral("Main"));
+        if (createdSpy.isEmpty())
+            QVERIFY(createdSpy.wait(5000));
+        auto *mainWindow = qobject_cast<QQuickWindow *>(
+            createdSpy.at(0).at(0).value<QObject *>());
+        QVERIFY(mainWindow);
+        QVERIFY(QTest::qWaitForWindowExposed(mainWindow));
+
+        m_app->setCurrentRoomId(kGeneral);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 1, 3000);
+        m_app->workspaces()->openInNewPane(kDevs);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
+        ConversationPane *p1 = m_app->panes()->paneForRoom(kGeneral);
+        ConversationPane *p2 = m_app->panes()->paneForRoom(kDevs);
+        QVERIFY(p1 && p2);
+        QVERIFY(m_app->panes()->focusPane(p2->paneId()));
+
+        mainWindow->resize(640, 480);
+        QQuickItem *slot1 = nullptr;
+        QQuickItem *slot2 = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (slot1 = findItem(mainWindow->contentItem(),
+                              QStringLiteral("paneSlot_") + p1->paneId()))
+                != nullptr
+                && (slot2 = findItem(mainWindow->contentItem(),
+                                     QStringLiteral("paneSlot_") + p2->paneId()))
+                    != nullptr
+                && !slot1->isVisible() && slot2->isVisible(),
+            3000);
+
+        QQuickItem *verifyCard = findItem(
+            mainWindow->contentItem(),
+            QStringLiteral("verifySessionPromptHost"));
+        QVERIFY(verifyCard);
+        verifyCard->setProperty("shown", true);
+
+        QQuickItem *composer2 = findItem(slot2, QStringLiteral("composerCard"));
+        QVERIFY(composer2 && composer2->isVisible());
+
+        const auto sceneRect = [](QQuickItem *it) {
+            return it->mapRectToScene(QRectF(0, 0, it->width(), it->height()));
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(
+            verifyCard->isVisible()
+                && verifyCard->property("opacity").toReal() > 0.9
+                && mainWindow->property("composerClearance").toReal() > 0.0
+                && sceneRect(verifyCard).bottom()
+                       <= sceneRect(composer2).top() + 0.5,
+            3000);
+        QVERIFY(!sceneRect(verifyCard).intersects(sceneRect(composer2)));
+
+        mainWindow->resize(1280, 720);
+        QTRY_VERIFY_WITH_TIMEOUT(slot1->isVisible() && slot2->isVisible(),
+                                 3000);
+        QQuickItem *composer1 = findItem(slot1, QStringLiteral("composerCard"));
+        QVERIFY(composer1 && composer1->isVisible());
+
+        p2->composer()->setText(
+            QStringLiteral("line 1\nline 2\nline 3\nline 4\nline 5"));
+        QTRY_VERIFY_WITH_TIMEOUT(
+            composer2->height() > composer1->height() + 10.0
+                && sceneRect(verifyCard).bottom()
+                       <= sceneRect(composer2).top() + 0.5
+                && sceneRect(verifyCard).bottom()
+                       <= sceneRect(composer1).top() + 0.5,
+            3000);
+        QVERIFY(!sceneRect(verifyCard).intersects(sceneRect(composer2)));
+        QVERIFY(!sceneRect(verifyCard).intersects(sceneRect(composer1)));
     }
 
 private:

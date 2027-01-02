@@ -59,6 +59,8 @@ public:
     bool activate(const QString &id);
 
     QString openInNewPane(const QString &room, const QString &thread = {});
+    QString paneIdForTarget(const QString &room,
+                            const QString &thread = {}) const;
     QString retarget(const QString &paneId, const QString &room,
                      const QString &thread = {});
     bool closePane(const QString &paneId);

@@ -41,7 +41,24 @@ WorkspaceController::WorkspaceController(PaneManager *panes,
             markDirty();
             Q_EMIT workspacesChanged();
         });
+        connect(m_panes, &PaneManager::focusedPaneChanged, this,
+                &WorkspaceController::refreshOpenCurrentRoomState);
+        connect(m_panes, &PaneManager::countChanged, this,
+                &WorkspaceController::refreshOpenCurrentRoomState);
+        connect(m_panes, &PaneManager::dataChanged, this,
+                &WorkspaceController::refreshOpenCurrentRoomState);
+        connect(m_panes, &PaneManager::modelReset, this,
+                &WorkspaceController::refreshOpenCurrentRoomState);
     }
+    if (m_settings) {
+        connect(m_settings, &SettingsManager::roomTabsEnabledChanged, this,
+                &WorkspaceController::refreshOpenCurrentRoomState);
+    }
+    connect(this, &WorkspaceController::workspacesChanged, this,
+            &WorkspaceController::refreshOpenCurrentRoomState);
+    connect(this, &WorkspaceController::canOpenPaneChanged, this,
+            &WorkspaceController::refreshOpenCurrentRoomState);
+    refreshOpenCurrentRoomState();
 }
 
 void WorkspaceController::setLifecycleGenerationProvider(
@@ -189,6 +206,61 @@ bool WorkspaceController::canOpenPane() const
 QString WorkspaceController::paneLimitReason() const
 {
     return m_panes ? m_panes->paneLimitReason() : QString();
+}
+
+bool WorkspaceController::canOpenInNewPane(const QString &room,
+                                           const QString &threadRoot) const
+{
+    if (m_settings && m_settings->roomTabsEnabled())
+        return false;
+    if (!canOpenPane() || !WorkspaceSet::validRoomId(room))
+        return false;
+    if (!threadRoot.isEmpty() && !WorkspaceSet::validEventId(threadRoot))
+        return false;
+    return m_set.paneIdForTarget(room, threadRoot).isEmpty();
+}
+
+QString WorkspaceController::openInNewPaneReason(
+    const QString &room, const QString &threadRoot) const
+{
+    if (m_settings && m_settings->roomTabsEnabled())
+        return tr("Turn off room tabs to use panes.");
+    if (!canOpenPane())
+        return paneLimitReason();
+    if (room.isEmpty())
+        return tr("Open a room first");
+    const QString existing = m_set.paneIdForTarget(room, threadRoot);
+    if (!existing.isEmpty()) {
+        const QString focusedId = m_panes ? m_panes->focusedPaneId()
+                                          : m_set.activeWorkspace().focus;
+        return existing == focusedId
+            ? tr("Already open in this pane")
+            : tr("Already open in another pane");
+    }
+    return {};
+}
+
+bool WorkspaceController::canOpenCurrentRoomInNewPane() const
+{
+    return canOpenInNewPane(focusedRoom(), QString());
+}
+
+QString WorkspaceController::openCurrentRoomInNewPaneReason() const
+{
+    return openInNewPaneReason(focusedRoom(), QString());
+}
+
+void WorkspaceController::refreshOpenCurrentRoomState()
+{
+    const QString room = focusedRoom();
+    const bool nextCan = canOpenInNewPane(room, QString());
+    const QString nextReason = nextCan ? QString()
+                                       : openInNewPaneReason(room, QString());
+    if (nextCan == m_canOpenCurrent && nextReason == m_openCurrentReason)
+        return;
+    m_canOpenCurrent = nextCan;
+    m_openCurrentReason = nextReason;
+    Q_EMIT openCurrentRoomInNewPaneChanged();
 }
 
 QString WorkspaceController::focusedRoom() const

@@ -856,8 +856,12 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
     }
     for (ConversationPane *pane : std::as_const(leftovers)) {
         if (pane) {
-            if (pane->composer())
+            if (pane->composer()) {
                 pane->composer()->sendPendingNow();
+                pane->composer()->preserveDraft();
+            }
+            if (pane->thread())
+                pane->thread()->preserveDraft();
             pane->advanceComposerGeneration();
             pane->advanceThreadComposerGeneration();
         }
@@ -941,12 +945,16 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
             m_entries[i] = next.at(i);
             Entry &entry = m_entries[i];
             ConversationPane *pane = entry.pane;
-            if (pane->paneId() != entry.id)
+            const bool idChanged = pane->paneId() != entry.id;
+            if (idChanged)
                 pane->setPaneId(entry.id);
             const WorkspaceSet::PaneRecord &record = records.at(i);
             const QString nextThread =
                 (!record.threadPanel && !record.thread.isEmpty())
                     ? record.thread : QString();
+            const bool sameRoomAdopted = !record.room.isEmpty()
+                && oldRooms.value(pane) == record.room
+                && (idChanged || oldThreads.value(pane) != nextThread);
             if (oldRooms.value(pane, QString()) != record.room
                 || oldThreads.value(pane, QString()) != nextThread
                 || previous.value(pane).threadRoot != record.thread) {
@@ -956,7 +964,14 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
             }
             if (oldRooms.value(pane) != record.room)
                 entry.membershipLoss.clear();
+            if (sameRoomAdopted && pane->composer()) {
+                if (pane->composer()->isEditing())
+                    pane->composer()->cancelReplyOrEdit();
+                pane->composer()->preserveDraft();
+            }
             pane->setTarget(record.room, nextThread);
+            if (sameRoomAdopted && pane->composer())
+                pane->composer()->reloadDraft();
             if (!entry.visible && !entry.retained) {
                 pane->timeline()->setRoomId(QString());
             } else if (entry.visible) {
@@ -1002,11 +1017,15 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
         Entry &entry = m_entries[i];
         if (!entry.pane)
             continue;
-        if (entry.pane->paneId() != entry.id)
+        const bool idChanged = entry.pane->paneId() != entry.id;
+        if (idChanged)
             entry.pane->setPaneId(entry.id);
         const WorkspaceSet::PaneRecord &record = records.at(i);
         const bool threadTarget = !record.threadPanel && !record.thread.isEmpty();
         const QString nextThread = threadTarget ? record.thread : QString();
+        const bool sameRoomAdopted = !record.room.isEmpty()
+            && oldRooms.value(entry.pane) == record.room
+            && (idChanged || oldThreads.value(entry.pane) != nextThread);
         if (oldRooms.value(entry.pane, QString()) != record.room
             || oldThreads.value(entry.pane, QString()) != nextThread
             || previous.value(entry.pane).threadRoot != record.thread) {
@@ -1016,7 +1035,14 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
         }
         if (oldRooms.value(entry.pane) != record.room)
             entry.membershipLoss.clear();
+        if (sameRoomAdopted && entry.pane->composer()) {
+            if (entry.pane->composer()->isEditing())
+                entry.pane->composer()->cancelReplyOrEdit();
+            entry.pane->composer()->preserveDraft();
+        }
         entry.pane->setTarget(record.room, nextThread);
+        if (sameRoomAdopted && entry.pane->composer())
+            entry.pane->composer()->reloadDraft();
         if (!entry.visible && !entry.retained) {
             entry.timelineHeld = false;
             entry.pane->timeline()->setRoomId(QString());

@@ -390,13 +390,11 @@ Popup {
             actions.push({
                 kind: "action", id: "pane-open",
                 label: qsTr("Open current room in new pane"),
-                subtitle: app.workspaces.canOpenPane
-                          ? "" : app.workspaces.paneLimitReason,
+                subtitle: app.workspaces.canOpenCurrentRoomInNewPane
+                          ? "" : app.workspaces.openCurrentRoomInNewPaneReason,
                 iconName: "open_in_full",
                 keywords: "pane open new split",
-                enabled: app.workspaces.canOpenPane
-                         && !app.settings.roomTabsEnabled
-                         && app.currentRoomId !== "",
+                enabled: app.workspaces.canOpenCurrentRoomInNewPane,
                 run: function() {
                     app.workspaces.openInNewPane(app.currentRoomId, "")
                 }

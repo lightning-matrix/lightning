@@ -44,6 +44,7 @@ Rectangle {
     property var collisionItems: []
     property bool ownBubble: false
     property string mediaKey: ""
+    property string paneId: ""
     property string surface: "main"
     property bool eligible: true
     property var items: []
@@ -223,8 +224,20 @@ Rectangle {
     readonly property bool fits: placement.fits
 
     readonly property string token: "" + notice
+    readonly property bool itemForPane: {
+        var panes = typeof app !== "undefined" && app ? app.panes : null
+        if (paneId === "" || !item || !panes)
+            return true
+        var _count = panes.count
+        var focusedId = panes.focusedPaneId
+        var origin = item.paneId || ""
+        if (origin !== "" && panes.paneIndex(origin) >= 0)
+            return origin === paneId
+        return paneId === focusedId
+    }
     readonly property bool wants:
-        eligible && fits && !risky && items.length > 0 && mediaKey !== ""
+        eligible && fits && itemForPane && !risky && items.length > 0
+        && mediaKey !== ""
     readonly property bool owned:
         wants && DownloadNotices.owner(mediaKey) === token
     property string claimedKey: ""

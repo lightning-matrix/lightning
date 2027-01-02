@@ -1786,6 +1786,7 @@ public:
     Q_INVOKABLE QString localAiPaneIdForModel(QObject *timelineModel) const;
 private:
     bool sendHeldMessages();
+    void preserveAllDrafts();
     QSet<quint64> sendsInPreparation() const;
     void finishPreparingSends();
     void handleLiveEvent(const QString &composedRoomId,

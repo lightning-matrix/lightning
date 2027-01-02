@@ -554,9 +554,10 @@ private:
     bool    m_commandErrorBypassable = false;
     QTimer  m_typingRefresh;
 
+    void markDraftDirty();
     void saveDraftNow();
     QVariantMap currentDraft() const;
-    void restoreDraft();
+    bool restoreDraft();
     void beginHeldSend(const QString &body, const QStringList &mentionIds,
                        const QVariantMap &bodySpec, bool finalize);
     void dispatchHeldSend();
@@ -595,6 +596,7 @@ private:
     QTimer m_undoTimer;
     QTimer m_undoTick;
     bool m_restoringDraft = false;
+    bool m_draftDirty = false;
     bool m_seedingEdit = false;
     bool m_seedEchoSwallowed = false;
 };

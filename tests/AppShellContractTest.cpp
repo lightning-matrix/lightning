@@ -49,8 +49,8 @@ private slots:
     void theComposerProbeIsBounded()
     {
         const QString s = readQml("Main.qml");
-        QVERIFY(s.contains(QStringLiteral("findByObjectName(pageLoader.item,")));
-        QVERIFY(!s.contains(QStringLiteral("findByObjectName(window.contentItem")));
+        QVERIFY(s.contains(QStringLiteral("findAllByObjectName(pageLoader.item,")));
+        QVERIFY(!s.contains(QStringLiteral("findAllByObjectName(window.contentItem")));
         QVERIFY(s.contains(QStringLiteral("composerMissKey !== key")));
         QVERIFY(s.contains(QStringLiteral("c.visible !== undefined")));
         QVERIFY(s.contains(QStringLiteral("c.parent !== null")));
@@ -59,6 +59,7 @@ private slots:
     {
         const QString s = readQml("Main.qml");
         QVERIFY(s.contains(QStringLiteral("\"composerCard\"")));
+        QVERIFY(s.contains(QStringLiteral("\"threadMiniComposer\"")));
         QVERIFY(s.contains(QStringLiteral("c.mapToItem(window.contentItem, 0, 0).y")));
         QVERIFY(s.contains(QStringLiteral(
             "anchors.bottomMargin: AppTheme.spacing16 + window.composerClearance")));

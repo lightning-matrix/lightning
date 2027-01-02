@@ -5369,6 +5369,7 @@ AppController::~AppController()
         m_ai->clearAll();
 #endif
     lightning::clipboard::writeNotifier() = {};
+    preserveAllDrafts();
     if (m_workspaces)
         m_workspaces->flushNow();
     // Live accounts (Labs): the pool may be destroyed only after its hosts
@@ -5991,6 +5992,26 @@ bool AppController::sendHeldMessages()
     return any;
 }
 
+void AppController::preserveAllDrafts()
+{
+    if (!m_client || !m_client->isLoggedIn())
+        return;
+    const auto preserve = [](ConversationPane *pane) {
+        if (!pane)
+            return;
+        if (pane->composer())
+            pane->composer()->preserveDraft();
+        if (pane->thread())
+            pane->thread()->preserveDraft();
+    };
+    if (m_panes) {
+        for (ConversationPane *pane : m_panes->panes())
+            preserve(pane);
+    } else {
+        preserve(primaryPane());
+    }
+}
+
 // A picture, file or recording already sent reaches the stored queue only once
 // it is prepared; ending the session before that would drop it.
 QSet<quint64> AppController::sendsInPreparation() const
@@ -6078,6 +6099,7 @@ void AppController::prepareForShutdown()
     m_shuttingDown = true;
     m_globalShortcuts->shutdown();
     sendHeldMessages();
+    preserveAllDrafts();
     if (m_roomTabs) {
         if (!m_currentRoomId.isEmpty())
             m_roomTabs->captureAnchor(m_currentRoomId);
