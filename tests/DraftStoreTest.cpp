@@ -2217,6 +2217,30 @@ private Q_SLOTS:
         threadC.setText(QString());
         threadC.close();
         QVERIFY(store.load(threadKey).isEmpty());
+
+        composer.setText(QStringLiteral("before slash clear"));
+        composer.preserveDraft();
+        threadC.openThread(kPlainRoom, root);
+        threadC.setText(QStringLiteral("/clear"));
+        threadC.sendText(threadC.text());
+        QVERIFY(threadC.text().isEmpty());
+        QVERIFY(store.load(threadKey).isEmpty());
+        composer.setText(QStringLiteral("after slash clear"));
+        composer.preserveDraft();
+        threadC.close();
+        QCOMPARE(store.load(threadKey).value(QStringLiteral("text")).toString(),
+                 QStringLiteral("after slash clear"));
+
+        threadC.openThread(kPlainRoom, root);
+        threadC.setText(QStringLiteral("/markdown"));
+        threadC.sendText(threadC.text());
+        QVERIFY(threadC.text().isEmpty());
+        QVERIFY(store.load(threadKey).isEmpty());
+        composer.setText(QStringLiteral("after slash markdown"));
+        composer.preserveDraft();
+        threadC.close();
+        QCOMPARE(store.load(threadKey).value(QStringLiteral("text")).toString(),
+                 QStringLiteral("after slash markdown"));
     }
 };
 
