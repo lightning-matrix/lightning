@@ -1049,11 +1049,14 @@ private Q_SLOTS:
         QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
         ConversationPane *pSecond = m_app->panes()->paneForRoom(kDevs);
         QVERIFY(pSecond);
-        QTRY_VERIFY_WITH_TIMEOUT(timelineItem(pSecond->paneId()) != nullptr,
+        QTRY_VERIFY_WITH_TIMEOUT(timelineItem(p1->paneId()) != nullptr
+                                     && timelineItem(pSecond->paneId()) != nullptr,
                                  3000);
+        card1 = findItem(timelineItem(p1->paneId()),
+                         QStringLiteral("paneDownloadsCard"));
         QQuickItem *cardSecond = findItem(timelineItem(pSecond->paneId()),
                                           QStringLiteral("paneDownloadsCard"));
-        QVERIFY(cardSecond);
+        QVERIFY(card1 && cardSecond);
         QVERIFY(QMetaObject::invokeMethod(
             timelineItem(pSecond->paneId()), "startDownload",
             Q_ARG(QVariant, QStringLiteral("$doc-pane3")),
@@ -1168,7 +1171,7 @@ private Q_SLOTS:
         ConversationPane *p1 = m_app->panes()->paneForRoom(kGeneral);
         ConversationPane *p2 = m_app->panes()->paneForRoom(kDevs);
         QVERIFY(p1 && p2);
-        QVERIFY(m_app->panes()->focusPane(p2->paneId()));
+        QCOMPARE(m_app->panes()->focusedPaneId(), p2->paneId());
 
         mainWindow->resize(640, 480);
         QQuickItem *slot1 = nullptr;
@@ -1221,6 +1224,8 @@ private Q_SLOTS:
             3000);
         QVERIFY(!sceneRect(verifyCard).intersects(sceneRect(composer2)));
         QVERIFY(!sceneRect(verifyCard).intersects(sceneRect(composer1)));
+        mainWindow->close();
+        mainEngine.reset();
     }
 
 private:
