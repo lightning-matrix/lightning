@@ -650,6 +650,36 @@ private Q_SLOTS:
         QCOMPARE(workspace.panes.size(), 1);
         QVERIFY(workspace.panes.first().room.isEmpty());
     }
+
+    void paneIdForTargetMatchesRoomAndThreadTargets()
+    {
+        WorkspaceSet set = WorkspaceSet::defaultFor(QStringLiteral("!a:x"));
+        QCOMPARE(set.paneIdForTarget(QStringLiteral("!a:x")),
+                 QStringLiteral("p1"));
+        QVERIFY(set.paneIdForTarget(QStringLiteral("!b:x")).isEmpty());
+        QVERIFY(set.paneIdForTarget(QStringLiteral("!a:x"),
+                                    QStringLiteral("$root")).isEmpty());
+        QVERIFY(set.paneIdForTarget(QStringLiteral("not-a-room")).isEmpty());
+        QVERIFY(set.paneIdForTarget(QStringLiteral("!a:x"),
+                                    QStringLiteral("bad")).isEmpty());
+
+        QCOMPARE(set.openInNewPane(QStringLiteral("!a:x"),
+                                   QStringLiteral("$root")),
+                 QStringLiteral("p2"));
+        QCOMPARE(set.paneIdForTarget(QStringLiteral("!a:x")),
+                 QStringLiteral("p1"));
+        QCOMPARE(set.paneIdForTarget(QStringLiteral("!a:x"),
+                                     QStringLiteral("$root")),
+                 QStringLiteral("p2"));
+
+        QVERIFY(set.setThreadPanel(QStringLiteral("p1"),
+                                   QStringLiteral("$panel"), true));
+        QCOMPARE(set.paneIdForTarget(QStringLiteral("!a:x")),
+                 QStringLiteral("p1"));
+        QCOMPARE(set.paneIdForTarget(QStringLiteral("!a:x"),
+                                     QStringLiteral("$panel")),
+                 QStringLiteral("p1"));
+    }
 };
 
 QTEST_GUILESS_MAIN(WorkspaceSetTest)

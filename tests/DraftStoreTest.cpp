@@ -1997,6 +1997,191 @@ private Q_SLOTS:
         QVERIFY(!settingsContainText(settings, QStringLiteral("refused secret")));
         QVERIFY(!store.hasUnsavedReturn());
     }
+
+    void untouchedSecondComposerOnSameRoomNeitherRevivesNorClearsDraft()
+    {
+        FileTargetFixture f;
+        QVERIFY(openFixture(f));
+        MessageComposer other;
+        other.setClient(&f.client);
+        other.setDraftStore(&f.store);
+
+        f.composer.setText(QStringLiteral("shared draft"));
+        f.composer.preserveDraft();
+        other.setRoomId(kPlainRoom);
+        QCOMPARE(other.text(), QStringLiteral("shared draft"));
+
+        f.composer.send();
+        QVERIFY(f.composer.text().isEmpty());
+        QVERIFY(f.store.load(kPlainRoom).isEmpty());
+
+        other.setRoomId(kDmRoom);
+        QVERIFY(f.store.load(kPlainRoom).isEmpty());
+        other.setRoomId(kPlainRoom);
+        QVERIFY(other.text().isEmpty());
+
+        f.composer.setText(QStringLiteral("sent before retire"));
+        f.composer.preserveDraft();
+        other.setRoomId(kDmRoom);
+        other.setRoomId(kPlainRoom);
+        QCOMPARE(other.text(), QStringLiteral("sent before retire"));
+        f.composer.send();
+        other.preserveDraft();
+        QVERIFY(f.store.load(kPlainRoom).isEmpty());
+        other.detachForRetirement();
+        QVERIFY(f.store.load(kPlainRoom).isEmpty());
+
+        MessageComposer bystander;
+        bystander.setClient(&f.client);
+        bystander.setDraftStore(&f.store);
+        bystander.setRoomId(kPlainRoom);
+        QVERIFY(bystander.text().isEmpty());
+
+        f.composer.setText(QStringLiteral("active draft"));
+        f.composer.preserveDraft();
+        bystander.preserveDraft();
+        QCOMPARE(f.store.load(kPlainRoom)
+                     .value(QStringLiteral("text")).toString(),
+                 QStringLiteral("active draft"));
+        bystander.clear();
+        QCOMPARE(f.store.load(kPlainRoom)
+                     .value(QStringLiteral("text")).toString(),
+                 QStringLiteral("active draft"));
+        bystander.setRoomId(kDmRoom);
+        QCOMPARE(f.store.load(kPlainRoom)
+                     .value(QStringLiteral("text")).toString(),
+                 QStringLiteral("active draft"));
+        bystander.setRoomId(kPlainRoom);
+        bystander.detachForRetirement();
+        QCOMPARE(f.store.load(kPlainRoom)
+                     .value(QStringLiteral("text")).toString(),
+                 QStringLiteral("active draft"));
+
+        f.composer.clear();
+        QVERIFY(f.store.load(kPlainRoom).isEmpty());
+        MessageComposer fileOnly;
+        fileOnly.setClient(&f.client);
+        fileOnly.setDraftStore(&f.store);
+        fileOnly.setRoomId(kPlainRoom);
+        f.composer.setText(QStringLiteral("keep across file send"));
+        f.composer.preserveDraft();
+        const QString filePath = f.dir.filePath(QStringLiteral("empty.txt"));
+        {
+            QFile file(filePath);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write("notes"), qint64(5));
+        }
+        fileOnly.addAttachment(QUrl::fromLocalFile(filePath));
+        QVERIFY(QTest::qWaitFor([&] {
+            const auto &entries = fileOnly.attachments()->entries();
+            return entries.size() == 1
+                && entries.constLast().state == QLatin1String("queued")
+                && !entries.constLast().artifactPending;
+        }, kSignalTimeoutMs));
+        fileOnly.send();
+        QCOMPARE(f.store.load(kPlainRoom)
+                     .value(QStringLiteral("text")).toString(),
+                 QStringLiteral("keep across file send"));
+
+        MessageComposer editor;
+        editor.setClient(&f.client);
+        editor.setDraftStore(&f.store);
+        editor.setRoomId(kPlainRoom);
+        QCOMPARE(editor.text(), QStringLiteral("keep across file send"));
+        editor.setText(QString());
+        editor.setRoomId(kDmRoom);
+        QVERIFY(f.store.load(kPlainRoom).isEmpty());
+
+        f.composer.beginReply(QStringLiteral("$target"), QStringLiteral("Bob"),
+                              QStringLiteral("orig"), QStringLiteral("$target"));
+        f.composer.setText(QStringLiteral("replied text"));
+        f.composer.preserveDraft();
+        editor.setRoomId(kPlainRoom);
+        QCOMPARE(editor.replyingToEventId(), QStringLiteral("$target"));
+        f.composer.send();
+        QVERIFY(f.store.load(kPlainRoom).isEmpty());
+        Q_EMIT f.client.eventRedacted(kPlainRoom, QStringLiteral("$target"));
+        QVERIFY(!editor.isReplying());
+        QVERIFY(f.store.load(kPlainRoom).isEmpty());
+    }
+
+    void untouchedThreadControllerAndInlineComposerShareThreadDraftSafely()
+    {
+        DraftFakeSecretStore secrets;
+        SettingsManager settings;
+        settings.setSecretStore(&secrets);
+        activateAccount(settings, QStringLiteral("@alice:mock.local"));
+        MockMatrixClient client;
+        QVERIFY(login(client));
+        DraftStore store;
+        store.setSettings(&settings);
+        store.setClient(&client);
+
+        const QString root = QStringLiteral("$rootShared");
+        const QString threadKey =
+            MatrixClient::threadTimelineId(kPlainRoom, root);
+
+        ThreadController threadA;
+        threadA.setClient(&client);
+        threadA.setDraftStore(&store);
+        ThreadController threadB;
+        threadB.setClient(&client);
+        threadB.setDraftStore(&store);
+        MessageComposer composer;
+        composer.setClient(&client);
+        composer.setDraftStore(&store);
+
+        threadA.openThread(kPlainRoom, root);
+        threadA.setText(QStringLiteral("thread draft"));
+        threadA.preserveDraft();
+
+        threadB.openThread(kPlainRoom, root);
+        QCOMPARE(threadB.text(), QStringLiteral("thread draft"));
+        composer.setRoomId(kPlainRoom);
+        composer.setThreadTargetRootId(root);
+        QCOMPARE(composer.text(), QStringLiteral("thread draft"));
+
+        threadA.sendText(threadA.text());
+        QVERIFY(store.load(threadKey).isEmpty());
+
+        threadB.preserveDraft();
+        QVERIFY(store.load(threadKey).isEmpty());
+        threadB.close();
+        QVERIFY(store.load(threadKey).isEmpty());
+        threadB.detachForRetirement();
+        QVERIFY(store.load(threadKey).isEmpty());
+
+        composer.preserveDraft();
+        QVERIFY(store.load(threadKey).isEmpty());
+        composer.setThreadTargetRootId(QString());
+        QVERIFY(store.load(threadKey).isEmpty());
+        composer.setRoomId(kDmRoom);
+        QVERIFY(store.load(threadKey).isEmpty());
+
+        ThreadController threadC;
+        threadC.setClient(&client);
+        threadC.setDraftStore(&store);
+        threadC.openThread(kPlainRoom, root);
+        QVERIFY(threadC.text().isEmpty());
+
+        composer.setRoomId(kPlainRoom);
+        composer.setThreadTargetRootId(root);
+        composer.setText(QStringLiteral("inline thread text"));
+        composer.preserveDraft();
+
+        threadC.preserveDraft();
+        QCOMPARE(store.load(threadKey).value(QStringLiteral("text")).toString(),
+                 QStringLiteral("inline thread text"));
+        threadC.close();
+        QCOMPARE(store.load(threadKey).value(QStringLiteral("text")).toString(),
+                 QStringLiteral("inline thread text"));
+
+        threadC.openThread(kPlainRoom, root);
+        QCOMPARE(threadC.text(), QStringLiteral("inline thread text"));
+        threadC.setText(QString());
+        threadC.close();
+        QVERIFY(store.load(threadKey).isEmpty());
+    }
 };
 
 QTEST_MAIN(DraftStoreTest)
