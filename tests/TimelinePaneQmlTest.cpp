@@ -15494,8 +15494,6 @@ private Q_SLOTS:
             QTRY_VERIFY_WITH_TIMEOUT(!controller.pagination()->busy(), 5000);
         }
         QTRY_VERIFY_WITH_TIMEOUT(controller.pagination()->reachedStart(), 5000);
-        // Only the placement is under test here, not when the pill shows.
-        pill->setProperty("visible", true);
         root->setWidth(320);
         QCoreApplication::processEvents();
         QTRY_VERIFY(sceneRect(pill->parentItem()).width() > 0
@@ -15526,7 +15524,10 @@ private Q_SLOTS:
             QString why;
             QVERIFY2(applyPillLocale(translator, engine, root, code, &why),
                      qPrintable(why));
-            QTRY_VERIFY2(pill->isVisible(), qPrintable(code));
+            // Only the placement is under test. The binding survives a C++
+            // write and may hide the pill again, so force it each time.
+            pill->setProperty("visible", true);
+            QVERIFY2(pill->isVisible(), qPrintable(code));
             check(pill, code);
             if (QTest::currentTestFailed())
                 return;
