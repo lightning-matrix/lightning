@@ -5,6 +5,7 @@ DownloadsCard {
     id: pane
     objectName: "paneDownloadsCard"
 
+    property string paneId: ""
     property rect safeArea: Qt.rect(0, 0, parent ? parent.width : 0,
                                     parent ? parent.height : 0)
     property Item avoid: null
@@ -13,7 +14,19 @@ DownloadsCard {
     property var allItems: app && app.downloads ? app.downloads.items : []
     items: {
         var rev = DownloadNotices.revision
-        return DownloadNotices.unclaimed(pane.allItems).map(function(it) {
+        var panes = typeof app !== "undefined" && app ? app.panes : null
+        var paneCount = panes ? panes.count : 0
+        var focusedId = panes ? panes.focusedPaneId : ""
+        var list = DownloadNotices.unclaimed(pane.allItems)
+        if (pane.paneId !== "" && panes && paneCount >= 0) {
+            list = list.filter(function(it) {
+                var origin = it.paneId || ""
+                if (origin !== "" && panes.paneIndex(origin) >= 0)
+                    return origin === pane.paneId
+                return pane.paneId === focusedId
+            })
+        }
+        return list.map(function(it) {
             return DownloadNotices.wasShownBeside(it.id)
                 ? Object.assign({}, it, { keepUntilDismissed: true }) : it
         })

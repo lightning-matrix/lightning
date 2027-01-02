@@ -22,10 +22,11 @@ Popup {
         var mime = viewer.current.mime || app.mediaBridge.cachedRasterMime(key)
         var msgtype = viewer.current.kind
                       || (viewer.current.isVideo === true ? "video" : "image")
+        var paneId = viewer.pane ? viewer.pane.paneId : ""
         if (ask)
-            app.downloads.saveAs(key, name, mime, msgtype)
+            app.downloads.saveAs(key, name, mime, msgtype, null, paneId)
         else
-            app.downloads.download(key, name, mime, msgtype)
+            app.downloads.download(key, name, mime, msgtype, paneId)
     }
     // Only the request this viewer started may write its result into the
     // notice; other copy requests and stale ones are ignored.

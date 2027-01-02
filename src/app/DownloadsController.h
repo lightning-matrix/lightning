@@ -75,12 +75,14 @@ public:
 
     Q_INVOKABLE void download(const QString &mediaKey, const QString &rawName,
                               const QString &mime,
-                              const QString &msgtype = {});
+                              const QString &msgtype = {},
+                              const QString &paneId = {});
     // inAppHost: an item in the window that shows Lightning's own save dialog.
     Q_INVOKABLE void saveAs(const QString &mediaKey, const QString &rawName,
                             const QString &mime,
                             const QString &msgtype = {},
-                            QObject *inAppHost = nullptr);
+                            QObject *inAppHost = nullptr,
+                            const QString &paneId = {});
     Q_INVOKABLE bool open(int id);
     Q_INVOKABLE bool showInFolder(int id);
     Q_INVOKABLE void cancel(int id);
@@ -119,6 +121,7 @@ private:
         bool asked = false;
         QString fileName;
         QString accountKey;
+        QString paneId;
         QString path;
         QString hostPath;
         State state = State::Saving;
@@ -127,16 +130,20 @@ private:
     };
 
     void startDirect(const QString &mediaKey, const QString &rawName,
-                     const QString &mime, const QString &msgtype);
+                     const QString &mime, const QString &msgtype,
+                     const QString &paneId = {});
     void startAsking(const QString &mediaKey, const QString &rawName,
                      const QString &mime, const QString &msgtype,
-                     QObject *inAppHost = nullptr);
+                     QObject *inAppHost = nullptr,
+                     const QString &paneId = {});
     int addItem(const QString &mediaKey, const QString &rawName,
                 const QString &mime, const QString &msgtype, bool asked,
-                const QString &fileName, quint64 saveId = 0);
+                const QString &fileName, quint64 saveId = 0,
+                const QString &paneId = {});
     void refuseSandboxOnlySave(const QString &mediaKey, const QString &rawName,
                                const QString &mime, const QString &msgtype,
-                               bool asked, const QString &fileName);
+                               bool asked, const QString &fileName,
+                               const QString &paneId = {});
     static QString sandboxOnlyMessage();
     Item *itemById(int id);
     const Item *itemById(int id) const;
