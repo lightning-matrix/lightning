@@ -28,7 +28,7 @@ class ConversationPane : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("ConversationPane is exposed via app.focusedPane")
-    Q_PROPERTY(QString paneId READ paneId CONSTANT)
+    Q_PROPERTY(QString paneId READ paneId NOTIFY paneIdChanged)
     Q_PROPERTY(QString roomId READ roomId NOTIFY targetChanged)
     Q_PROPERTY(QString threadRootId READ threadRootId NOTIFY targetChanged)
     Q_PROPERTY(bool visible READ isVisible NOTIFY visibleChanged)
@@ -65,8 +65,13 @@ public:
     // so a room switch keeps the pre-pane call interleaving.
     void setTarget(const QString &roomId, const QString &threadRootId = {},
                    bool applyLocalEffects = true);
-    // Set by PaneManager before the pane is exposed; QML sees it as CONSTANT.
-    void setPaneId(const QString &paneId) { m_paneId = paneId; }
+    void setPaneId(const QString &paneId)
+    {
+        if (m_paneId == paneId)
+            return;
+        m_paneId = paneId;
+        Q_EMIT paneIdChanged();
+    }
     void setVisible(bool visible);
     void setAvailability(int availability, const QString &reason = {});
     void advanceComposerGeneration();
@@ -108,6 +113,7 @@ public:
     Q_INVOKABLE bool selectComposerThreadForMessage(const QString &stableId);
 
 Q_SIGNALS:
+    void paneIdChanged();
     void composerThreadPreviewChanged();
     void targetChanged();
     void visibleChanged();
