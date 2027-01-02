@@ -454,8 +454,8 @@ Item {
             var _rev = app.shortcuts.bindingRevision
             return [app.shortcuts.sequenceFor("pane.openInNew")]
         }
-        enabled: !app.appLock.locked && app.loggedIn && app.workspaces.canOpenPane
-                 && !app.settings.roomTabsEnabled
+        enabled: !app.appLock.locked && app.loggedIn && !!app.workspaces
+                 && app.workspaces.canOpenCurrentRoomInNewPane
                  && app.currentRoomId !== "" && !quickSwitcher.visible
         onActivated: app.workspaces.openInNewPane(app.currentRoomId, "")
     }

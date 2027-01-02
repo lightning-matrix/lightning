@@ -587,6 +587,18 @@ bool WorkspaceSet::activate(const QString &id)
     return true;
 }
 
+QString WorkspaceSet::paneIdForTarget(const QString &room,
+                                      const QString &thread) const
+{
+    if (m_workspaces.isEmpty() || !validRoomId(room))
+        return {};
+    if (!thread.isEmpty() && !validEventId(thread))
+        return {};
+    const Workspace &workspace = activeWorkspace();
+    const int index = targetIndex(workspace, room, thread);
+    return index >= 0 ? workspace.panes.at(index).id : QString();
+}
+
 QString WorkspaceSet::openInNewPane(const QString &room, const QString &thread)
 {
     if (!validRoomId(room))

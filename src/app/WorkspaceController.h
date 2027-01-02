@@ -28,6 +28,12 @@ class WorkspaceController : public QObject
     Q_PROPERTY(bool canOpenPane READ canOpenPane NOTIFY canOpenPaneChanged)
     Q_PROPERTY(QString paneLimitReason READ paneLimitReason
                    NOTIFY canOpenPaneChanged)
+    Q_PROPERTY(bool canOpenCurrentRoomInNewPane
+                   READ canOpenCurrentRoomInNewPane
+                   NOTIFY openCurrentRoomInNewPaneChanged)
+    Q_PROPERTY(QString openCurrentRoomInNewPaneReason
+                   READ openCurrentRoomInNewPaneReason
+                   NOTIFY openCurrentRoomInNewPaneChanged)
 
 public:
     explicit WorkspaceController(PaneManager *panes, SettingsManager *settings,
@@ -43,6 +49,12 @@ public:
     QString activeWorkspaceId() const;
     bool canOpenPane() const;
     QString paneLimitReason() const;
+    bool canOpenCurrentRoomInNewPane() const;
+    QString openCurrentRoomInNewPaneReason() const;
+    Q_INVOKABLE bool canOpenInNewPane(const QString &room,
+                                      const QString &threadRoot = {}) const;
+    Q_INVOKABLE QString openInNewPaneReason(
+        const QString &room, const QString &threadRoot = {}) const;
     QString focusedRoom() const;
     bool isWritable() const { return m_writable; }
 
@@ -65,12 +77,14 @@ public:
 Q_SIGNALS:
     void workspacesChanged();
     void canOpenPaneChanged();
+    void openCurrentRoomInNewPaneChanged();
     void conversationOpened();
 
 private:
     void applyActive();
     void scheduleApply();
     void afterMutation(bool defer);
+    void refreshOpenCurrentRoomState();
     void markDirty();
     void saveNow();
     quint64 generation() const;
@@ -83,5 +97,7 @@ private:
     bool m_writable = false;
     bool m_applying = false;
     bool m_canOpen = false;
+    bool m_canOpenCurrent = false;
+    QString m_openCurrentReason;
     QTimer m_saveTimer;
 };
