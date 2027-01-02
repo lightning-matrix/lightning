@@ -574,6 +574,38 @@ private Q_SLOTS:
                  QStringLiteral("Pane 2 of 3"));
     }
 
+    void everyPaneShowsThreadsInTheChatWhenTheStyleSaysSo()
+    {
+        QVERIFY(startMock());
+        m_app->settings()->setThreadStyle(SettingsManager::kThreadStyleInline);
+        m_app->setCurrentRoomId(kGeneral);
+        QTRY_COMPARE(m_app->panes()->rowCount(), 1);
+        m_app->workspaces()->openInNewPane(kDevs);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
+        ConversationPane *side = m_app->panes()->paneForRoom(kDevs);
+        ConversationPane *first = m_app->panes()->paneForRoom(kGeneral);
+        QVERIFY(side && first);
+        QVERIFY(first->timeline()->threadRepliesInline());
+        QVERIFY(side->timeline()->threadRepliesInline());
+
+        const auto unthreaded = [this] {
+            return this->mock()->property("unthreadedReadReceipts").toBool();
+        };
+        QVERIFY(unthreaded());
+        side->timeline()->setThreadFilterRootId(QStringLiteral("$root:mock.local"));
+        QVERIFY(!unthreaded());
+        side->timeline()->clearThreadFilters();
+        QVERIFY(unthreaded());
+
+        side->timeline()->setHideThreadReplies(true);
+        QVERIFY(first->timeline()->hideThreadReplies());
+        side->timeline()->setHideThreadReplies(false);
+
+        m_app->settings()->setThreadStyle(SettingsManager::kThreadStylePanel);
+        QVERIFY(!first->timeline()->threadRepliesInline());
+        QVERIFY(!side->timeline()->threadRepliesInline());
+    }
+
     void threadPaneUsesTheMainPlacementEvenWhenThreadsAreSide()
     {
         QVERIFY(startMock());

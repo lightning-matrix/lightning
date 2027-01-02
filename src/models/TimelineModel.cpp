@@ -2218,6 +2218,9 @@ QVariantMap TimelineModel::hiddenEventEntry(const QVariantMap &event) const
         { QStringLiteral("stableEventId"), eventId },
         { QStringLiteral("eventId"), eventId },
         { QStringLiteral("eventKind"), QStringLiteral("hidden_event") },
+        // A removed reaction's target is the reaction, which has no row.
+        { QStringLiteral("targetId"), target == QLatin1String("m.reaction")
+              ? QString{} : event.value(QStringLiteral("targetId")).toString() },
         { QStringLiteral("actorUserId"), sender },
         { QStringLiteral("actorDisplayName"), name },
         { QStringLiteral("description"), text },

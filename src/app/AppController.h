@@ -874,6 +874,7 @@ private:
 
     void applyPrivacyPreferences();
     void applyThreadStyle(bool reopen);
+    void wireThreadPresentation(ConversationPane *pane);
     void applyShowHiddenEvents(bool reopen);
     void reopenCurrentRoomTimeline();
     void applyReceiptThreading();

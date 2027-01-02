@@ -3526,7 +3526,8 @@ void TimelineModelDiffTest::hiddenEventsStandUnderTheRowBeforeThem()
     };
     const QVariantList events{
         line(QStringLiteral("$r"), QStringLiteral("reaction"),
-             { QStringLiteral("$notLoaded"), QStringLiteral("$first") }, QStringLiteral("+1")),
+             { QStringLiteral("$notLoaded"), QStringLiteral("$first") }, QStringLiteral("+1"),
+             QString(), QStringLiteral("$join")),
         line(QStringLiteral("$c"), QStringLiteral("reaction"),
              { QStringLiteral("$threaded"), QStringLiteral("$first") },
              QStringLiteral("mxc://example.org/cat")),
@@ -3555,6 +3556,11 @@ void TimelineModelDiffTest::hiddenEventsStandUnderTheRowBeforeThem()
                            QStringLiteral("Bob reacted with a custom emoji") }));
     QCOMPARE(shown(gone.eventId, TimelineModel::HiddenEventsRole),
              QStringList{ QStringLiteral("Bob removed a message") });
+    const QVariantMap firstLine = m_model->data(
+        m_model->index(m_model->rowForEventId(first.eventId)),
+        TimelineModel::HiddenEventsRole).toList().constFirst().toMap();
+    QCOMPARE(firstLine.value(QStringLiteral("eventId")).toString(), QStringLiteral("$r"));
+    QCOMPARE(firstLine.value(QStringLiteral("targetId")).toString(), QStringLiteral("$join"));
     // Between activity rows a line joins their group.
     const QStringList group = shown(join.eventId, TimelineModel::StateGroupEntriesRole);
     QCOMPARE(group.size(), 2);

@@ -2636,6 +2636,76 @@ private Q_SLOTS:
                      stateEventId);
     }
 
+    void rightClickingAHiddenEventLineOpensItsOwnMenu()
+    {
+        AppController app(AppController::MockBackend);
+        QVariantMap f = baseFixture();
+        const auto line = [](const QString &id, const QString &target) {
+            return QVariantMap{
+                { QStringLiteral("eventId"), id },
+                { QStringLiteral("targetId"), target },
+                { QStringLiteral("eventKind"), QStringLiteral("hidden_event") },
+                { QStringLiteral("description"), QStringLiteral("A Sender reacted with +1") },
+                { QStringLiteral("timestamp"), QDateTime::currentDateTimeUtc() },
+            };
+        };
+        f.insert(QStringLiteral("hiddenEvents"), QVariantList{
+            line(QStringLiteral("$one"), QStringLiteral("$old")),
+            line(QStringLiteral("$two"), QString()) });
+        Delegate d;
+        QVERIFY(build(app, f, d));
+        QQmlComponent viewComponent(d.engine.get());
+        viewComponent.setData(QByteArrayLiteral(
+            "import QtQuick\n"
+            "Item {\n"
+            "    id: view\n"
+            "    property string requestedSource: \"\"\n"
+            "    property string shownEvent: \"\"\n"
+            "    property var timelineModel: null\n"
+            "    Component.onCompleted: timelineModel = view\n"
+            "    function requestEventSource(id) { view.requestedSource = id }\n"
+            "    function navigateToEvent(id, select) { view.shownEvent = id }\n"
+            "}\n"), QUrl());
+        std::unique_ptr<QObject> viewOwner(viewComponent.create());
+        QVERIFY2(viewOwner, qPrintable(viewComponent.errorString()));
+        d.root->setProperty("timelineView", QVariant::fromValue(viewOwner.get()));
+        QCoreApplication::processEvents();
+        QTest::qWait(200);
+
+        auto *lines = findVisual(d.root, QStringLiteral("hiddenEventLines"));
+        QVERIFY(lines);
+        QList<QQuickItem *> rows;
+        for (QQuickItem *child : lines->childItems()) {
+            if (child->objectName() == QLatin1String("hiddenEventLine"))
+                rows.append(child);
+        }
+        QCOMPARE(rows.size(), 2);
+        const auto menuFor = [&](QQuickItem *row) -> QObject * {
+            const QPointF at = row->mapToScene(QPointF(row->width() / 2, row->height() / 2));
+            QTest::mouseClick(d.window.get(), Qt::RightButton, Qt::NoModifier, at.toPoint());
+            return lines->findChild<QObject *>(QStringLiteral("hiddenEventLineMenu"));
+        };
+        QObject *menu = menuFor(rows.at(0));
+        QVERIFY2(menu, "right-clicking a hidden event line opened no menu of its own");
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *go = lines->findChild<QObject *>(QStringLiteral("hiddenLineGoToMessage"));
+        auto *source = lines->findChild<QObject *>(QStringLiteral("hiddenLineViewSource"));
+        QVERIFY(go && source);
+        QVERIFY(go->property("offered").toBool());
+        QVERIFY(QMetaObject::invokeMethod(go, "triggered"));
+        QCOMPARE(viewOwner->property("shownEvent").toString(), QStringLiteral("$old"));
+        QVERIFY(QMetaObject::invokeMethod(source, "triggered"));
+        QTRY_COMPARE(viewOwner->property("requestedSource").toString(), QStringLiteral("$one"));
+
+        QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(lines, "openMenuAt",
+                                          Q_ARG(QVariant, rows.at(1)->x() + 4),
+                                          Q_ARG(QVariant, rows.at(1)->y() + 2)));
+        QTRY_VERIFY(menu->property("opened").toBool());
+        QVERIFY(!go->property("offered").toBool());
+    }
+
     void rightClickingACollapsedSingleStateSummaryOpensThatEntrysMenu()
     {
         AppController app(AppController::MockBackend);

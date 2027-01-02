@@ -16,6 +16,29 @@ ColumnLayout {
         ? entries.slice(entries.length - maxLines) : entries
     spacing: 1
 
+    signal viewSourceRequested(string eventId)
+    signal targetRequested(string eventId)
+    signal copyRequested(string text)
+
+    // Whether the point is on a line, whose own menu then opens.
+    function openMenuAt(x, y) {
+        for (var i = 0; i < lines.count; ++i) {
+            const line = lines.itemAt(i)
+            if (!line || !line.modelData.eventId)
+                continue
+            const p = line.mapFromItem(root, x, y)
+            if (p.x < 0 || p.x > line.width || p.y < 0 || p.y > line.height)
+                continue
+            menuLoader.active = true
+            menuLoader.item.entry = line.modelData
+            const target = Overlay.overlay || root.Window.window.contentItem
+            const at = root.mapToItem(target, x, y)
+            menuLoader.item.popup(target, at.x, at.y)
+            return true
+        }
+        return false
+    }
+
     Label {
         objectName: "hiddenEventLinesMore"
         visible: root.entries.length > root.maxLines
@@ -29,6 +52,7 @@ ColumnLayout {
     }
 
     Repeater {
+        id: lines
         model: root.shown
 
         RowLayout {
@@ -76,6 +100,38 @@ ColumnLayout {
                     font.pixelSize: AppTheme.textMeta
                     Accessible.ignored: true
                 }
+            }
+        }
+    }
+
+    Loader {
+        id: menuLoader
+        active: false
+        visible: false
+        sourceComponent: AppMenu {
+            id: lineMenu
+            objectName: "hiddenEventLineMenu"
+            property var entry: ({})
+            menuWidth: AppTheme.menuWidthMessage
+            contextLabel: qsTr("Hidden event")
+            AppMenuItem {
+                objectName: "hiddenLineGoToMessage"
+                iconName: "arrow_forward"
+                text: qsTr("Go to message")
+                offered: (lineMenu.entry.targetId || "") !== ""
+                onTriggered: root.targetRequested(lineMenu.entry.targetId)
+            }
+            AppMenuItem {
+                objectName: "hiddenLineViewSource"
+                iconName: "code"
+                text: qsTr("View source")
+                onTriggered: root.viewSourceRequested(lineMenu.entry.eventId)
+            }
+            AppMenuItem {
+                objectName: "hiddenLineCopyEventId"
+                iconName: "content_copy"
+                text: qsTr("Copy event ID")
+                onTriggered: root.copyRequested(lineMenu.entry.eventId)
             }
         }
     }

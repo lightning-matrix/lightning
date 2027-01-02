@@ -2644,6 +2644,12 @@ Item {
                 }
                 return
             }
+            if (hiddenEventsLoader.item) {
+                const at = hiddenEventsLoader.item.mapFromItem(
+                             root, eventPoint.position.x, eventPoint.position.y)
+                if (hiddenEventsLoader.item.openMenuAt(at.x, at.y))
+                    return
+            }
             root.openContextMenuFrom(eventPoint.position.x, eventPoint.position.y,
                                      false, true)
         }
@@ -4972,7 +4978,12 @@ Item {
                 ? receiptStripLoader.rowWidth + AppTheme.spacingXS : 0
             Layout.leftMargin: root.rtl ? receiptRoom : root.avatarGutterWidth
             Layout.rightMargin: root.rtl ? root.avatarGutterWidth : receiptRoom
-            sourceComponent: HiddenEventLines { entries: hiddenEventsLoader.entries }
+            sourceComponent: HiddenEventLines {
+                entries: hiddenEventsLoader.entries
+                onViewSourceRequested: (eventId) => root.openEventSource(eventId)
+                onTargetRequested: (eventId) => root.navigateToReplyEvent(eventId, false)
+                onCopyRequested: (text) => root.copyToClipboard(text)
+            }
         }
     }
 

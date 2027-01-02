@@ -755,18 +755,9 @@ AppController::AppController(Backend backend, bool screenshotDemo,
     applyShowHiddenEvents(false);
     connect(m_settings.get(), &SettingsManager::showHiddenEventsChanged, this,
             [this] { applyShowHiddenEvents(true); });
-    connect(primaryPane()->timeline(), &TimelineModel::threadPresentationChanged, this,
-            [this] {
-                m_settings->setHideThreadReplies(
-                    primaryPane()->timeline()->hideThreadReplies());
-                applyReceiptThreading();
-            });
-    primaryPane()->timeline()->setHideThreadReplies(m_settings->hideThreadReplies());
-    connect(m_settings.get(), &SettingsManager::hideThreadRepliesChanged, this,
-            [this] {
-                primaryPane()->timeline()->setHideThreadReplies(
-                    m_settings->hideThreadReplies());
-            });
+    wireThreadPresentation(primaryPane());
+    connect(m_panes.get(), &PaneManager::countChanged, this,
+            &AppController::applyReceiptThreading);
     // MSC4153 is applied at client build time, so a change affects the next
     // client only.
     m_strictDeviceTrustEffective = m_settings->strictDeviceTrust();
@@ -1242,9 +1233,13 @@ AppController::AppController(Backend backend, bool screenshotDemo,
         const int window =
             m_settings->layoutPreset() == SettingsManager::kLayoutPresetNhekoCompact
             ? 60 * 60 : TimelineModel::kDefaultSenderGroupWindowSeconds;
-        primaryPane()->timeline()->setSenderGroupWindowSeconds(window);
-        if (primaryPane()->thread() && primaryPane()->thread()->model())
-            primaryPane()->thread()->model()->setSenderGroupWindowSeconds(window);
+        for (ConversationPane *pane : m_panes->panes()) {
+            if (!pane)
+                continue;
+            pane->timeline()->setSenderGroupWindowSeconds(window);
+            if (pane->thread() && pane->thread()->model())
+                pane->thread()->model()->setSenderGroupWindowSeconds(window);
+        }
     };
     applySenderGrouping();
     connect(m_settings.get(), &SettingsManager::layoutPresetChanged, this,
@@ -5752,7 +5747,9 @@ void AppController::wireExtraPane(ConversationPane *pane)
     TimelineModel *timeline = pane->timeline();
     timeline->setClient(m_client.get());
     timeline->setProfileResolver(m_userProfiles.get());
-    timeline->setHideThreadReplies(m_settings->hideThreadReplies());
+    timeline->setThreadRepliesInline(
+        m_settings->threadStyle() == SettingsManager::kThreadStyleInline);
+    wireThreadPresentation(pane);
     timeline->setShowRoomActivity(m_settings->showRoomActivity());
     timeline->setShowMembershipEvents(m_settings->showMembershipEvents());
     timeline->setShowProfileChangeEvents(m_settings->showProfileChangeEvents());
@@ -5785,6 +5782,10 @@ void AppController::wireExtraPane(ConversationPane *pane)
     thread->model()->setInlineImageAspect(inlineAspect);
     thread->model()->setInlineImageResolver(inlineResolver);
     thread->model()->setSenderGroupWindowSeconds(groupWindow);
+    connect(AppLocale::instance(), &AppLocale::changed,
+            timeline, &TimelineModel::retranslate);
+    connect(AppLocale::instance(), &AppLocale::changed,
+            thread->model(), &TimelineModel::retranslate);
     thread->model()->setShowRoomActivity(m_settings->showRoomActivity());
     thread->model()->setShowMembershipEvents(m_settings->showMembershipEvents());
     thread->model()->setShowProfileChangeEvents(
@@ -5886,10 +5887,35 @@ void AppController::applyReceiptThreading()
 {
     if (!m_client || !primaryPane()->timeline())
         return;
-    m_client->setUnthreadedReadReceipts(
-        primaryPane()->timeline()->threadRepliesInline()
-        && primaryPane()->timeline()->threadFilterRootId().isEmpty()
-        && !primaryPane()->timeline()->hideThreadReplies());
+    // The client has one setting for every pane: a pane that shows less than
+    // the whole room must not mark the rest read.
+    const auto showsWholeRoom = [](const ConversationPane *pane) {
+        return !pane || !pane->timeline()
+            || (pane->timeline()->threadRepliesInline()
+                && pane->timeline()->threadFilterRootId().isEmpty()
+                && !pane->timeline()->hideThreadReplies());
+    };
+    bool whole = showsWholeRoom(primaryPane());
+    if (m_panes) {
+        for (const ConversationPane *pane : m_panes->panes())
+            whole = whole && showsWholeRoom(pane);
+    }
+    m_client->setUnthreadedReadReceipts(whole);
+}
+
+void AppController::wireThreadPresentation(ConversationPane *pane)
+{
+    TimelineModel *timeline = pane->timeline();
+    connect(timeline, &TimelineModel::threadPresentationChanged, this,
+            [this, timeline] {
+                m_settings->setHideThreadReplies(timeline->hideThreadReplies());
+                applyReceiptThreading();
+            });
+    timeline->setHideThreadReplies(m_settings->hideThreadReplies());
+    connect(m_settings.get(), &SettingsManager::hideThreadRepliesChanged, timeline,
+            [this, timeline] {
+                timeline->setHideThreadReplies(m_settings->hideThreadReplies());
+            });
 }
 
 void AppController::applyThreadStyle(bool reopen)
@@ -5903,6 +5929,12 @@ void AppController::applyThreadStyle(bool reopen)
         m_client->setThreadRepliesInLiveTimeline(inlineThreads);
     if (primaryPane()->timeline())
         primaryPane()->timeline()->setThreadRepliesInline(inlineThreads);
+    if (m_panes) {
+        for (ConversationPane *pane : m_panes->panes()) {
+            if (pane && pane != primaryPane())
+                pane->timeline()->setThreadRepliesInline(inlineThreads);
+        }
+    }
     applyReceiptThreading();
     if (reopen && changed)
         reopenCurrentRoomTimeline();
