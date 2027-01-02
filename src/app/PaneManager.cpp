@@ -969,6 +969,12 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
                     pane->composer()->cancelReplyOrEdit();
                 pane->composer()->preserveDraft();
             }
+            if (sameRoomAdopted && pane->thread()) {
+                pane->thread()->preserveDraft();
+                if (pane->thread()->active()
+                    && pane->thread()->rootEventId() != record.thread)
+                    pane->thread()->close();
+            }
             pane->setTarget(record.room, nextThread);
             if (sameRoomAdopted && pane->composer())
                 pane->composer()->reloadDraft();
@@ -1039,6 +1045,12 @@ void PaneManager::applyWorkspace(const WorkspaceSet::Workspace &workspace)
             if (entry.pane->composer()->isEditing())
                 entry.pane->composer()->cancelReplyOrEdit();
             entry.pane->composer()->preserveDraft();
+        }
+        if (sameRoomAdopted && entry.pane->thread()) {
+            entry.pane->thread()->preserveDraft();
+            if (entry.pane->thread()->active()
+                && entry.pane->thread()->rootEventId() != record.thread)
+                entry.pane->thread()->close();
         }
         entry.pane->setTarget(record.room, nextThread);
         if (sameRoomAdopted && entry.pane->composer())
