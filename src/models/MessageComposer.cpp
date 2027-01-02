@@ -494,17 +494,25 @@ void MessageComposer::dropRemovedTarget(const QString &eventId)
     if (m_replyingToEventId == eventId) {
         const bool wasDirty = m_draftDirty;
         clearReplyTarget();
-        // The durable draft must not keep the removed excerpt, without reviving
-        // a draft another pane already sent.
-        if (wasDirty
-            || (m_drafts
-                && m_drafts->load(draftKey())
-                       .value(QStringLiteral("replyToEventId"))
-                       .toString() == eventId)) {
+        // Strip the removed reply without reviving or clobbering another pane's draft.
+        if (wasDirty) {
+            m_draftDebounce.stop();
             saveDraftNow();
         } else {
             m_draftDebounce.stop();
             m_draftDirty = false;
+            if (m_drafts && !m_roomId.isEmpty()) {
+                QVariantMap stored = m_drafts->load(draftKey());
+                if (stored.value(QStringLiteral("replyToEventId")).toString()
+                    == eventId) {
+                    for (const char *field : { "replyToEventId", "replyToSender",
+                                               "replyToPreview", "replyToMediaKey",
+                                               "replyThreadRootId" }) {
+                        stored.remove(QString::fromLatin1(field));
+                    }
+                    m_drafts->save(draftKey(), m_roomId, stored);
+                }
+            }
         }
     }
     if (m_threadRootId == eventId && !m_threadPreview.isEmpty()) {
@@ -3027,8 +3035,9 @@ bool MessageComposer::restoreDraftVersion(const QString &draftKey,
     if (!m_editingEventId.isEmpty())
         return false;
     m_draftDebounce.stop();
-    if (!m_drafts->restoreVersionPreserving(draftKey, m_roomId,
-                                            currentDraft(), versionIndex))
+    if (!m_drafts->restoreVersionPreserving(
+            draftKey, m_roomId,
+            m_draftDirty ? currentDraft() : QVariantMap{}, versionIndex))
         return false;
     reloadDraft();
     return true;
