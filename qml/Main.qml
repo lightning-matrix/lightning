@@ -164,6 +164,9 @@ ApplicationWindow {
     function noteGeometryChanged() {
         if (geometrySaver.armed)
             geometrySaver.restart()
+        if ((cornerPassiveHost && cornerPassiveHost.height > 0)
+                || (incomingCallHost && incomingCallHost.height > 0))
+            Qt.callLater(window.refreshComposerClearance)
     }
     onXChanged: noteGeometryChanged()
     onYChanged: noteGeometryChanged()
@@ -1242,51 +1245,83 @@ ApplicationWindow {
         id: fileChooserDialog
     }
 
-    property var composerProbe: null
+    property var composerProbes: []
+    property string composerProbeKey: ""
     property string composerMissKey: ""
-    function findByObjectName(item, name) {
+    function findAllByObjectName(item, names, out) {
         if (!item)
-            return null
-        if (item.objectName === name)
-            return item
+            return
+        if (names.indexOf(item.objectName) >= 0)
+            out.push(item)
         var kids = item.children
-        for (var i = 0; i < kids.length; ++i) {
-            var hit = findByObjectName(kids[i], name)
-            if (hit)
-                return hit
-        }
-        return null
+        if (!kids)
+            return
+        for (var i = 0; i < kids.length; ++i)
+            findAllByObjectName(kids[i], names, out)
     }
-    function composerProbeAlive() {
-        var c = composerProbe
+    function composerProbeAlive(c) {
         return !!c && c.parent !== null && c.parent !== undefined
                && c.visible !== undefined
+    }
+    function composerProbesAlive() {
+        if (!composerProbes || composerProbes.length === 0)
+            return false
+        for (var i = 0; i < composerProbes.length; ++i) {
+            if (!composerProbeAlive(composerProbes[i]))
+                return false
+        }
+        return true
     }
     property real composerClearance: 0
     function refreshComposerClearance() {
         var next = 0
-        if (app.currentScreen === 1 && app.currentRoomId !== "") {
-            var key = app.currentScreen + "|" + app.currentRoomId
-            if (!composerProbeAlive()) {
-                composerProbe = null
+        var hasConversation = app.currentRoomId !== ""
+            || (app.panes && app.panes.count > 1)
+        if (app.currentScreen === 1 && hasConversation) {
+            var paneKey = ""
+            if (app.panes) {
+                var ids = []
+                for (var p = 0; p < app.panes.count; ++p)
+                    ids.push(app.panes.paneIdAt(p))
+                paneKey = ids.join(",") + "|" + app.panes.focusedPaneId
+            }
+            var key = app.currentScreen + "|" + pageLoader.status
+                + "|" + app.currentRoomId + "|" + paneKey
+            if (composerProbeKey !== key || !composerProbesAlive()) {
+                composerProbes = []
+                composerProbeKey = key
                 if (composerMissKey !== key) {
-                    composerProbe = findByObjectName(pageLoader.item,
-                                                     "composerCard")
-                    if (!composerProbe)
-                        composerMissKey = key
+                    var found = []
+                    findAllByObjectName(pageLoader.item,
+                                        ["composerCard", "threadMiniComposer"],
+                                        found)
+                    composerProbes = found
+                    composerMissKey = found.length === 0 ? key : ""
                 }
             }
-            var c = composerProbe
-            if (c && c.visible && c.height > 0) {
-                var top = c.mapToItem(window.contentItem, 0, 0).y
-                next = Math.max(0, window.contentItem.height - top)
+            for (var i = 0; i < composerProbes.length; ++i) {
+                var c = composerProbes[i]
+                if (c && c.visible && c.height > 0 && c.width > 0
+                        && window.contentItem) {
+                    var top = c.mapToItem(window.contentItem, 0, 0).y
+                    var clearance = Math.max(0, window.contentItem.height - top)
+                    if (clearance > next)
+                        next = clearance
+                }
             }
         } else {
-            composerProbe = null
+            composerProbes = []
+            composerProbeKey = ""
             composerMissKey = ""
         }
         if (Math.abs(next - composerClearance) >= 1)
             composerClearance = next
+    }
+    Connections {
+        target: app.panes
+        enabled: cornerPassiveHost.height > 0 || incomingCallHost.height > 0
+        function onCountChanged() { Qt.callLater(window.refreshComposerClearance) }
+        function onFocusedPaneChanged() { Qt.callLater(window.refreshComposerClearance) }
     }
     Timer {
         interval: 250
