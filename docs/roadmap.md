@@ -81,7 +81,7 @@ recording the backend. Four slices, one commit each, each with a §18 review
 
 Constraints that bind every slice: a restore never needs a live server; an
 unreadable token never means "no account"; destructive cleanup keys on the
-record only (CLAUDE.md §6). Live: a real Flatpak with the Secret portal coming
+record only. Live: a real Flatpak with the Secret portal coming
 and going, and KWallet.
 
 ### 2. Flatpak: Qt Multimedia on its PulseAudio backend
@@ -202,7 +202,7 @@ Phase 1 (above) and Phase 2 (instant switch through `ActiveClientProxy`).
 v1 matches what Discord, Slack and Telegram show:
 
 1. **Switcher badges and rail dot** from every live session. Encrypted rooms
-   show a dot, not a count (CLAUDE.md §8 rule on invented counts). Files:
+   show a dot, not a count (docs/development.md rule on invented counts). Files:
    `AccountMenu.qml`, `IdentityCard.qml`, `SpacesRail.qml`,
    `AccountActivityModel`.
 2. **"From your other accounts" list**: a `UnifiedInboxModel` over the live

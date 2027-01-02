@@ -1,12 +1,7 @@
 # Security audit, 2026-09-02 — lessons and refuted hypotheses
 
-Moved out of `CLAUDE.md` §16 on 2026-09-03 because that file had crossed the
-150,000-character line past which agents silently lose its tail. **Read this
-before touching the updater, the calls lane, the QML plain-text rule, or the
-packaging pipeline's secret handling.** Everything here is binding in the
-same way §16 is. The round itself — every finding, who fixed it, and the
-validation — is in the Obsidian vault (`Lightning/Archive/Rounds/2026-09-02
-Security audit round.md`) and in the two commit messages.
+**Read this before touching the updater, the calls lane, the QML plain-text
+rule, or the packaging pipeline's secret handling.**
 
 ## A COMMENT SAYING "VOUCHED FOR BY OLM" IS NOT AN EXTRACTOR
 

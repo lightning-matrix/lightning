@@ -278,7 +278,7 @@ class AppController : public QObject
     // open, a lookup that errors): the login screen says so instead of
     // looking signed out, and offers retryKeyring(), which may ask to unlock a
     // locked keyring once more. Never true where no native store exists at
-    // all, since the plaintext store is the real one there (CLAUDE.md §6).
+    // all, since the plaintext store is the real one there.
     Q_PROPERTY(bool keyringUnavailable READ keyringUnavailable
                NOTIFY keyringUnavailableChanged)
     Q_PROPERTY(QString mediaKeepState READ mediaKeepState

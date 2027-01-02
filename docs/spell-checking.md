@@ -134,7 +134,7 @@ open (`bundled languages usable: N/N`, at least 13) and the ISO-8859-13
 Lithuanian one must answer a real word correctly, so a dictionary this Qt
 cannot convert cannot hide behind an English pass.
 
-A required entry comes second (CLAUDE.md §16): Windows and macOS start as
+A required entry comes second: Windows and macOS start as
 `warn`, where even a missing transcript only warns. Promote Windows to
 `compiled` in `smoke-windows-wine.sh` once a non-publishing rehearsal pipeline
 shows `spell engine compiled in: yes` and a VERDICT line in

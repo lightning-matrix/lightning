@@ -2,7 +2,7 @@
 //
 // Three independent parts, all Qt Core only:
 //
-//  * a SANITIZER that makes a log fit to be shared (CLAUDE.md section 6: what
+//  * a SANITIZER that makes a log fit to be shared (what
 //    the user is invited to share is held to a stricter bar than the local
 //    log). It runs at EXPORT time, never at write time, so the local file
 //    stays a faithful debugging aid and a new rule applies to old logs too.

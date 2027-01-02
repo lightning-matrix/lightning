@@ -1216,8 +1216,8 @@ void MessageComposer::dispatchEntry(AttachmentQueueModel::Entry &entry,
             entry.durationMs, entry.animated, entry.poster, entry.posterWidth,
             entry.posterHeight, entry.replyToEventId);
     } else if (!entry.threadRootId.isEmpty()) {
-        // Inline thread style: the SDK thread send path, never the room one
-        // (CLAUDE.md §8). An SVG never reaches here converted or not (below).
+        // Inline thread style: the SDK thread send path, never the room one.
+        // An SVG never reaches here converted or not (below).
         const QString &root = entry.threadRootId;
         if (entry.isSvg)
             opId = 0;

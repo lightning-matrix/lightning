@@ -17009,7 +17009,7 @@ async fn build_client_full(
     // subscribes automatically anyway: timeline.rs does it after each of our
     // own thread sends, on a server that advertises MSC4306
     // (`subscribe_after_thread_send`). Being MENTIONED in a thread does not.
-    // The flag stays false (CLAUDE.md §8 pins it); see the 2026-10-15
+    // The flag stays false; see the 2026-10-15
     // notification sweep notes.
     //
     // An empty store path means an in-memory store, used by the OAuth bootstrap

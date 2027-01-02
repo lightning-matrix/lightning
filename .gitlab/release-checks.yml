@@ -1,4 +1,4 @@
-# Pre-release source checks (CLAUDE.md §14 and §16), present only with
+# Pre-release source checks (docs/development.md), present only with
 # RELEASE_CHECKS=1 and never in the package lane. Pair with RUN_TESTS=1 for the
 # Rust tests and the Rust-enabled CTest run; test-nonrust (remote-build.yml)
 # also runs here.

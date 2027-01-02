@@ -129,7 +129,7 @@ Item {
 
     // ── Interaction: a move or resize in progress drives the card from these
     // plain properties; its end commits them to the setting, and the bound
-    // rest geometry takes over again (CLAUDE.md §16: never assign the bound
+    // rest geometry takes over again (never assign the bound
     // properties themselves).
     property bool interacting: false
     property real liveX: 0

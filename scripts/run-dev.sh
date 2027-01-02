@@ -21,7 +21,7 @@ fi
 
 BINARY=${LIGHTNING_DEV_BINARY:-./build-rust/lightning-matrix}
 [ -x "$BINARY" ] || {
-    echo "missing $BINARY — configure/build first (see CLAUDE.md)" >&2
+    echo "missing $BINARY — configure/build first (see docs/development.md)" >&2
     exit 1
 }
 # A desktop session's Qt paths (Plasma exports NIXPKGS_QT6_QML_IMPORT_PATH and

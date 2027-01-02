@@ -273,7 +273,7 @@ _queue_selftest_soft_complain() {
 #                 run has not been seen yet: macOS (NSSpellChecker never
 #                 exercised) and Windows under Wine (the flag never run there).
 #
-# A required entry comes SECOND (CLAUDE.md §16, pipeline 224): a check is
+# A required entry comes SECOND (docs/development.md, pipeline 224): a check is
 # promoted only after it has passed once.
 # TO PROMOTE Windows: once a non-publishing rehearsal pipeline shows
 # `spell engine compiled in: yes` and a VERDICT line in
@@ -619,7 +619,7 @@ assert_desktop_status() {
 #       off       Local AI compiled out is expected; no engine is required
 #   $5  comma-separated required engines (whisper,tesseract,bergamot,llama)
 #
-# A required entry comes SECOND (CLAUDE.md §16): promote a lane from warn to
+# A required entry comes SECOND: promote a lane from warn to
 # required only after a rehearsal pipeline has passed with its PKG-AI lane
 # shipped. Expected engines per lane: Nix whisper,tesseract,llama (+bergamot
 # on Linux x86_64, staged by nix/package.nix; no packaging-ci validator);

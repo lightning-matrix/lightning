@@ -447,7 +447,7 @@ bool isRiskyToOpen(const QString &fileName, const QString &mime)
 QByteArray zoneIdentifierContent()
 {
     // What browsers write: Internet zone. No ReferrerUrl/HostUrl, which
-    // would put an authenticated media URL on disk (CLAUDE.md §6).
+    // would put an authenticated media URL on disk.
     return QByteArrayLiteral("[ZoneTransfer]\r\nZoneId=3\r\n");
 }
 

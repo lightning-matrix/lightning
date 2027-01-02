@@ -751,7 +751,7 @@ verification for anyone who fetched the real 0.9.5 manifest.
 
 `attach-existing` is for a release whose packages were never published (it
 backfilled `v0.6.1`). 0.9.5 published successfully, minus one optional asset.
-**Leave it.** The release notes, the website and `CLAUDE.md` §2 all say macOS
+**Leave it.** The release notes, the website and `docs/development.md` all say macOS
 is absent from 0.9.5, which is true and stays true; 0.9.6 gets it for free.
 
 ### THE ENDPOINT CHANGE ALONE DOES NOT WORK ON THIS HOST — MEASURED 2026-09-13

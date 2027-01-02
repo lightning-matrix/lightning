@@ -66,7 +66,7 @@ Windows (recipe change counts only once the runner image is rebuilt),
 PKG-AI-10/11 macOS (Bergamot unsupported; excluded from its expected
 set), PKG-AI-13/14 Snap, and PKG-AI-12's cross-platform ledger. Promote
 each lane warn -> required only after a rehearsal pipeline passes with
-the runtimes staged (CLAUDE.md §16). Every capability — transcription,
+the runtimes staged. Every capability — transcription,
 OCR, translation, dictation, summarization — is LIVE: NOT TESTED on an
 installed package until a real model runs through it; a model test skip
 is not inference evidence. R1 (Bergamot source build off Linux x86_64)
@@ -1542,7 +1542,7 @@ arrival) already drive that same path continuously.
 investigate.** The withdrawn text claimed that an unverified session showing
 every device as "Not verified" was `fb9081b0` working as intended, said "that
 is the fix working. Do not chase it.", and asserted "No healthy state
-regresses". All of that was wrong, and CLAUDE.md sends agents to this file
+regresses". All of that was wrong, and docs/development.md sends agents to this file
 before claiming anything is fixed — so it was the most dangerous thing in the
 tree.
 
@@ -2588,17 +2588,9 @@ the camera icon.
 
 
 
-Moved out of `CLAUDE.md` §16 on 2026-09-11: that file had reached 140,752
-characters against its own 140,000 rewrite threshold (and a hard 150,000 limit
-past which it truncates SILENTLY, dropping its own tail — §§17-19 — from agent
-context). This is the FOURTH such move: §7 to `docs/feature-contracts.md` on
-2026-08-28, §16's round history to `docs/round-history.md` on 2026-09-03, §2's
-release inventory to `docs/release-operations.md` on 2026-09-10, and this.
-Nothing was deleted; the whole block is below unchanged.
-
 This one was chosen because §16 says outright that it is "a LESSON INDEX, not
 an inventory" — and an inventory is exactly what this block is. The lessons,
-refutations and standing warnings stay in `CLAUDE.md`; the list of what is
+refutations and standing warnings stay in `docs/development.md`; the list of what is
 open and what has never been tested lives here.
 
 **READ THIS BEFORE claiming anything is fixed, before promoting anything to

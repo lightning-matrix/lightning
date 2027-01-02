@@ -7357,8 +7357,8 @@ if(BUILD_TESTING)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # Breaker-swarm round (2026-10-21): the chunks' QML tests, registered in one
-    # place (MASTER-1 M3, MASTER-4 H3; CLAUDE.md s16 "a test file can be
-    # committed and never registered"). Each links the shared test library;
+    # place (MASTER-1 M3, MASTER-4 H3: a test file can be
+    # committed and never registered). Each links the shared test library;
     # QML_DIR and LIGHTNING_SOURCE_DIR are there for the source reads.
     foreach(_t
             color-picker-panel-qml:ColorPickerPanelQmlTest

@@ -1527,13 +1527,6 @@ Environment: Fedora 44, KDE/Wayland, `org.lightning_matrix.Lightning` built
 from tag v0.9.6 / `e177135` via the GitHub mirror.
 
 
-**MOVED OUT OF `CLAUDE.md` §16 on 2026-09-15**, at 139,949 characters against
-that file's 150,000 hard limit — the fifth move, and for the reason all five
-happened: past roughly 140,000 the file's own TAIL heads for a cliff where it
-truncates SILENTLY and §§17-19 vanish from agent context. §16 says outright
-that it is a LESSON INDEX and not an inventory; a chronological record of what
-has been confirmed live is an inventory, so it was the section to go.
-
 This is the record of what has actually been exercised against real
 homeservers, real hardware and real peers — newest first. Nothing in it is
 inferred from a passing build or a green pipeline. Read it before promoting

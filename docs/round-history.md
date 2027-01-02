@@ -63,7 +63,7 @@ fixed the same day. The lessons, from `gui-test/bugs.md`:
   `MediaPlayer` keeps it, so it is not a Qt limit. Undetermined, not fixed.
 - **A tester can be wrong.** B33 was withdrawn; C-obs1 did not reproduce on a
   copy of the profile. Neither was changed.
-- **Run Qt tests under `dbus-run-session`** (CLAUDE.md §12), as before.
+- **Run Qt tests under `dbus-run-session`** (the former developer guide), as before.
 
 ## 2026-10-31 (evening) — integrating six slices, and what only the integrated tree showed
 
@@ -94,7 +94,7 @@ landed together. Each passed alone; these did not.
   stage.
 - **Qt tests post real notifications.** `offscreen` does not stop a test reaching
   the session bus; they appeared on Rokas's desktop. Run them under
-  `dbus-run-session` (CLAUDE.md §12).
+  `dbus-run-session` (the former developer guide).
 
 ## 2026-10-31 — legacy 1:1 video, and three calls that could never have worked
 
@@ -784,7 +784,7 @@ what failed twice here, so it needs its own matrix first. Recorded in
 ### And a doc that told the next agent not to look
 
 `fb9081b0` also committed an open-items entry asserting the regression's
-symptom was "the fix working. **Do not chase it.**" CLAUDE.md sends agents to
+symptom was "the fix working. **Do not chase it.**" the former developer guide sends agents to
 that file before claiming anything is fixed. The correction withdraws it in
 place rather than deleting it, because the withdrawal is the useful artefact.
 **A confident "not a bug" note is worse than no note**, and it is written by
@@ -1742,7 +1742,7 @@ rungs above whatever it sits on, which follows every theme by construction.
 `pkill -f "<pattern>"` where the pattern appears in the command line running it
 kills the shell itself. Two background runs died with exit 144 this way — once
 a build-and-test run, once an SSH tunnel — both times because the pattern was
-written literally in the same command. The lesson was already in CLAUDE.md for
+written literally in the same command. The lesson was already in the former developer guide for
 `pgrep`; it applies to every `-f` match, including the one you are typing.
 
 ## 2026-09-18 (evening) — the rail redesign, and the six defects that read correctly as source
@@ -2555,7 +2555,7 @@ and a count assertion over too few files is a confident wrong answer.** The
 sweep reads all three media sources now with a per-file count.
 
 The claim had also been copied into four places — the commit message, the
-test's own comment, CLAUDE.md §2, the release notes — and into the self-test
+test's own comment, the former developer guide, the release notes — and into the self-test
 TRANSCRIPT, which every package validator prints into its log. A false claim
 shipped inside an artifact.
 
@@ -3027,7 +3027,7 @@ work:
 2. **The verification bar had been under-reporting by one link on every run
    ever.** `verify-release.sh` wrote its list with `"\n".join(...)` and read it
    with `while read -r u`, which drops a final unterminated line — so the last
-   package link was never fetched. That is why CLAUDE.md said "nine package
+   package link was never fetched. That is why the former developer guide said "nine package
    links" for a 0.9.5 that had ten. Fixed at both ends, and the real fix is the
    second one: the script now ASSERTS that the number of links it checked
    equals the number the release reports, because a count that can be silently
@@ -3185,7 +3185,7 @@ by mutation, not by reading.
 
 Lightning had exactly ONE automatic route from a key in your backup to a
 message decrypting, and it ran at most once per room per session. Two of the
-three mechanisms CLAUDE.md §9 described do not exist:
+three mechanisms the former developer guide described do not exist:
 `automatic-room-key-forwarding` is not a requested feature, so no
 `m.room_key_request` has ever been sent in any version, and
 `BackupDownloadStrategy::OneShot` installs neither the UTD handler nor the
@@ -3495,7 +3495,7 @@ messages, descriptions or replies.** That one is his to write, by their rule.
 ### "Waiting for keys": the mechanism, established from the code
 
 See `docs/open-items.md` for the full entry. The headline is that **two of the
-three mechanisms CLAUDE.md §9's diagram named do not exist**:
+three mechanisms the former developer guide's diagram named do not exist**:
 `automatic-room-key-forwarding` is not a requested feature (so Lightning has
 never sent an `m.room_key_request` on a decryption failure, in any version)
 and `BackupDownloadStrategy::OneShot` installs neither the UTD handler nor the
@@ -4733,7 +4733,7 @@ publish. `sfu-media-engine-test` 73 passed, 0 failed, 0 skipped.
 `-DLIGHTNING_ENABLE_WEBRTC=OFF` over every target: clean.
 
 
-Moved out of `CLAUDE.md` §16 on 2026-09-03: that file had reached 150,397
+Moved out of the former developer guide on 2026-09-03: that file had reached 150,397
 characters against a 150,000 limit and was being truncated, silently dropping
 its own tail — sections 17 to 19 — from agent context, exactly as §7 was moved
 to `docs/feature-contracts.md` on 2026-08-28. Nothing was deleted; the whole
@@ -4742,7 +4742,7 @@ block is below unchanged.
 This is a LESSON INDEX, not an inventory, and it is organised by THEME rather
 than chronology. Source and `git log` remain authoritative. The standing
 warnings, the live-validation record and the open-items inventory all stay in
-`CLAUDE.md` §16 — only this block moved.
+the former developer guide — only this block moved.
 
 By THEME, not chronology, and reduced to rules, refutations, deliberate
 decisions, measured numbers and live status. Features are §7; the caps
@@ -4778,7 +4778,7 @@ guest before 2026-09-12 13:16 EEST as unreliable.
 
 **WINDOWS TRAY NOTIFICATIONS ARE LIVE-VALIDATED AT LAST.** A real toast, with
 the room avatar and "lightningtest in Design Review"; clicking it raises the
-app from minimised and opens that room. `CLAUDE.md` §16 has recorded that path
+app from minimised and opens that room. the former developer guide has recorded that path
 as NOT LIVE-TESTED on Windows since the day it was written. Read-withdrawal of
 a balloon (WinRT `ToastNotificationHistory.Remove`) and notification SOUND
 remain untested.
@@ -5328,7 +5328,7 @@ is vacuous by construction. Assert you read something first.
 **Three doc claims were also false and have been corrected**, all of the same
 kind: an "accepted follow-up" or a "STILL NOT SEEN" that a later round closed
 without going back to amend. The cost is an agent re-doing shipped work or
-hunting a surface that has been found — CLAUDE.md's local-search paragraph
+hunting a surface that has been found — the former developer guide's local-search paragraph
 still said the find bar had never been reached from the GUI, and pointed at
 the room-header magnifier, which is the wrong surface.
 GENERALISE: when a round closes something an earlier entry lists as open, the
@@ -5384,7 +5384,7 @@ inside `if (scrollTrace)`, and `scrollTrace` reads
 from `LIGHTNING_SCROLL_TRACE`. The eight cases that read counters all
 `qputenv` it; the three anchor cases did not. So the snapshot printed seven
 zeros on a correct build, a broken build and any build, and I wrote "every
-counter zero, so the machinery never ran" into CLAUDE.md as the reason not to
+counter zero, so the machinery never ran" into the former developer guide as the reason not to
 attempt a fourth anchor fix. Caught in review round 8.
 GENERALISE, and this repo already had the sentence for it one file away — *a
 diagnostic that reports a constant is worse than one that reports nothing*. A
@@ -5608,7 +5608,7 @@ with intermediate points (`pdrag`) — a single jump reads as a click.
 Small round, four unrelated fixes, and three of them turned on the same kind
 of mistake: a value that was really a STATE being written as a CONSTANT.
 
-**CLAUDE.md HIT ITS LIMIT AGAIN, AND THE RULE NOW BINDS THE ROUND IN HAND.**
+**the former developer guide HIT ITS LIMIT AGAIN, AND THE RULE NOW BINDS THE ROUND IN HAND.**
 Writing the previous round's entry into §2 the old way took the file to
 148,643 characters against a hard 150,000 that truncates SILENTLY, dropping
 §§17-19 — the completion-report requirements and the multi-agent protocol —
@@ -7324,6 +7324,6 @@ publication, and the on-screen look of any of it); Matrix presence; the
 PLACED from a Windows or macOS package; an ANSWERED legacy 1:1 call.
 **Live-validated**: MatrixRTC audio, camera and screen share both directions
 against Element, and the Windows camera and window share on a packaged build —
-CLAUDE.md §16's "Live validation: what Rokas has actually confirmed"
+the former developer guide's "Live validation: what Rokas has actually confirmed"
 carries the full confirmed list, and stayed there.
 

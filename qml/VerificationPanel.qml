@@ -10,7 +10,7 @@ ColumnLayout {
     // Hands keyboard focus to the SAFE action of the current step: Dismiss on a
     // finished flow, otherwise Cancel. Never Accept / They match / It reported
     // success: the step appears asynchronously, and a stray Space or Enter must
-    // not confirm a SAS without the emoji being compared (CLAUDE.md section 6).
+    // not confirm a SAS without the emoji being compared.
     // The affirmative buttons are reached deliberately with Tab.
     function focusPrimary() {
         var order = [dismissButton, cancelButton]

@@ -47,7 +47,7 @@ profile, and the status. The status words mean:
 | WebRTC ICE, STUN/TURN, RTP | GStreamer `webrtcbin` | BYPASS (UDP) | Blocked. No HTTP or SOCKS profile covers UDP media. |
 | Updater, update manifest | `src/update/UpdateManager.cpp` (its own `QNetworkAccessManager`) | GLOBAL | Stays on the system route. Never used to probe an account's route. |
 | Widgets, external links, "open in browser" | OS hand-off | BYPASS (an external application) | Outside the guarantee. A hand-off the user asked for is allowed, but must not be presented as routed. |
-| Fallback C++ HTTP backend | `CppHttpMatrixClient` | not applicable | Development surface only (CLAUDE.md section 5). No profiles. |
+| Fallback C++ HTTP backend | `CppHttpMatrixClient` | not applicable | Development surface only. No profiles. |
 | Background (Labs live-account) handles | `bgsession.rs` through the common builder | SDK | Covered **only if** the route is part of the handle's build inputs and of its adoption hash (section 4). |
 
 So a proxy profile can honestly claim **"Matrix traffic for this account goes

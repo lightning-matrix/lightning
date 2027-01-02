@@ -28,7 +28,7 @@ struct CropPlan
 CropPlan planCrop(const QSize &source, const QRectF &requested, int maxEdge);
 
 /// MIME type from magic bytes only, or empty for anything but the raster
-/// formats Lightning accepts; this refuses SVG (CLAUDE.md §6), HTML error
+/// formats Lightning accepts; this refuses SVG, HTML error
 /// pages and video. Same signatures as `rooms::sniff_image_mime` and
 /// ForwardController's gate. Not gif::validateRasterBytes, whose saved-GIF
 /// caps would refuse an ordinary 5K photo.

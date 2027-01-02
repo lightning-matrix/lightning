@@ -68,7 +68,7 @@ repository; nothing was built.
    has a literal TODO for it, and ruma 0.34 has no widget content type, so
    parsing MSC1236 widget state (including the `$matrix_*` template
    contract) is Lightning's own code.
-7. **Security rules a renderer must honour.** CLAUDE.md §6 forbids handing
+7. **Security rules a renderer must honour.** docs/development.md forbids handing
    authenticated media URLs or access tokens to anything outside the
    controlled media bridge; a web view is such a target. The widget API's
    identity primitive is `get_openid`, never the access token, and media
@@ -106,4 +106,4 @@ repository; nothing was built.
   downloads, no geolocation, no clipboard access.
 * Packaging in the same round as the code, with the shipped-artifact checks
   extended before the first pipeline run (the lesson of every "plugin an
-  element loads for itself" entry in CLAUDE.md §16).
+  element loads for itself" entry in docs/development.md).

@@ -52,7 +52,7 @@ class SettingsManager;
 //
 // Media still arrives only through MediaBridge's validated playable path: the
 // source is the session-scoped temp file it materialised, never a homeserver
-// URL (CLAUDE.md §6). Logs carry no event ids, room ids or media keys.
+// URL. Logs carry no event ids, room ids or media keys.
 class VoicePlaybackController : public QObject
 {
     Q_OBJECT

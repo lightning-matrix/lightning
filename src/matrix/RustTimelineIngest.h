@@ -49,7 +49,7 @@ TimelineEvent syncEventFromPayload(const QJsonObject &obj, const QString &roomId
 enum class SyncRoute {
     MirrorAndAppend,
     // A room with no open timeline, but a row the mirror must not hold: a
-    // thread reply (CLAUDE.md section 8: never a main-timeline row), an edit
+    // thread reply (never a main-timeline row), an edit
     // (its "* " fallback), or a poll start (no answers until the SDK timeline
     // aggregates it). Still announced through eventAppended, de-duplicated by
     // id because the mirror cannot see it again.

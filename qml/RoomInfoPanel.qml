@@ -387,7 +387,7 @@ Rectangle {
         fileMode: "open"
         nameFilters: [ ImageFormats.nameFilter(qsTr("Images (*.png *.jpg *.jpeg *.gif *.webp *.bmp *.svg)")) ]
         // The picker only chooses; the crop dialog is the gate: an SVG is converted
-        // to a PNG locally first, never previewed or uploaded as SVG (CLAUDE.md §6).
+        // to a PNG locally first, never previewed or uploaded as SVG.
         onAccepted: avatarCrop.openFor(selectedFile)
     }
 

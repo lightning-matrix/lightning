@@ -10,7 +10,7 @@
 >
 > **Calls are absent from this table entirely** and always were — MatrixRTC
 > group calls, screen sharing and the legacy 1:1 lane all postdate it. Nothing
-> below should be read as saying Lightning has no calling. CLAUDE.md §7
+> below should be read as saying Lightning has no calling. docs/development.md
 > ("Calls, screen sharing and MatrixRTC"), `docs/matrixrtc.md` and
 > `docs/voice-calls.md` are the sources for that lane.
 
@@ -111,7 +111,7 @@ Legend:
   Reply count: `TimelineModel` still computes counts locally by
   scanning the loaded timeline (v0.4.1 behaviour). Server-side
   aggregation (`unsigned["m.relations"]["m.thread"]`) is a v0.5
-  follow-up documented in `docs/next-prompts.md`.
+  follow-up not planned yet.
 
   Encrypted rooms remain blocked at the composer boundary — thread
   replies into encrypted rooms are refused with a clear error until
@@ -133,7 +133,7 @@ Legend:
   come back from SQLite without their Space flags, so the chip strip
   stays hidden until the first `/sync` reply arrives (usually seconds).
   Extending the schema is the top follow-up if this becomes annoying;
-  see `docs/next-prompts.md`.
+  not planned yet.
 - **HTTP — child rooms you're not joined to**: `SpaceManager::rebuild`
   skips any child room id that is not present in the current
   `MatrixClient::rooms()` result (see the `byId.constFind` guard). So

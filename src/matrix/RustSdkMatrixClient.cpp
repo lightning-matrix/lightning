@@ -1604,7 +1604,7 @@ bool RustSdkMatrixClient::adoptLiveSession(
     m_storeOwnershipSerial = ticket.storeSerial;
     m_persistedAccessDigest = ticket.persistedDigest;
     // A new generation: every callback stamped by the previous foreground
-    // handle is stale from here (CLAUDE.md §9).
+    // handle is stale from here.
     const quint64 previousGeneration = m_lifecycle.activeGeneration();
     m_handleGeneration = m_lifecycle.beginSession();
     retireOperationLifecycle(previousGeneration);
@@ -16141,7 +16141,7 @@ quint64 RustSdkMatrixClient::sendCaptionedAttachmentBytes(
     const auto size = static_cast<size_t>(bytes.size());
     const auto w = static_cast<unsigned long long>(qMax(0, width));
     const auto h = static_cast<unsigned long long>(qMax(0, height));
-    // A thread send never falls back to the room timeline (CLAUDE.md §8).
+    // A thread send never falls back to the room timeline.
     const QString result = takeRustString(threadRootId.isEmpty()
         ? mx_rust_timeline_send_attachment_bytes(
               m_rustHandle, room.constData(), data, size, name.constData(),

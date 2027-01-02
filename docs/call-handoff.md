@@ -16,7 +16,7 @@ call paths.
 |---|---|
 | Choice | SDK Olm-encrypted to-device `org.lightning.call.handoff` v1 between the account owner's cross-signed devices, with a measured publishing fence and no media-key or JWT transfer |
 | Rejected alternative: plaintext or room event | Room events expose control metadata to every room member and cannot authenticate one endpoint device |
-| Rejected alternative: custom cryptography | CLAUDE.md section 6 and D18 forbid custom Matrix cryptography; the SDK Olm to-device lane already has replay protection |
+| Rejected alternative: custom cryptography | docs/development.md and D18 forbid custom Matrix cryptography; the SDK Olm to-device lane already has replay protection |
 | Rejected alternative: transfer a media key or SFU JWT | D18 forbids it; the target gets its own membership, keys and authorization through normal paths |
 | Rejected alternative: generic isDeviceVerified or the display trusted flag | isDeviceVerified is a constant false stub and trusted is a display fact; neither is owner cross-signing |
 | Rejected alternative: AllDevices fan-out | The existing media-key send uses CollectStrategy::AllDevices; handoff must address exactly one target device |

@@ -81,7 +81,7 @@ QString WinCredStore::readSecret(const QString &userId, const QString &key) cons
     m_lastError.clear();
     // Only a completed lookup, hit or miss, clears this. A broken logon session
     // or Credential Manager fault must read as "cannot tell", never as "no
-    // saved sign-in" (CLAUDE.md §6), which would arm the destructive local
+    // saved sign-in", which would arm the destructive local
     // reset.
     m_lastReadFailed = false;
     std::wstring target = targetName(userId, key);

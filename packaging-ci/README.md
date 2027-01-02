@@ -415,7 +415,7 @@ so a redirect is treated as the anomaly it is rather than followed. And the
 publish-then-verify round trip runs over the same cleartext channel, so it
 proves the registry holds the bytes that were sent, not that nothing on the
 segment could have altered them in transit; the anonymous **https** checks
-run by hand after every release (CLAUDE.md §14 in the application repository)
+run by hand after every release (docs/development.md in the application repository)
 are what cover that. Terminating TLS on the internal endpoint and putting
 `PUBLISH_API_BASE` back on `https://` is the follow-up that closes it.
 

@@ -100,7 +100,7 @@ not assumed:
    Chromium's user-namespace probe fails and the process hits `LOG(FATAL)`.
    The QtWebEngine BaseApp's own wiki instructs `QTWEBENGINE_DISABLE_SANDBOX`.
    **Untrusted web content running unsandboxed beside Megolm keys is not
-   something CLAUDE.md §6 permits.**
+   something docs/development.md permits.**
 3. **It changes the whole application's rendering.**
    `QtWebEngineQuick::initialize()` forces the Qt Quick scenegraph to OpenGL
    for the entire process, and must be called before `QGuiApplication`. For a

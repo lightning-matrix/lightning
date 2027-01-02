@@ -258,7 +258,7 @@ fn media_coalescer() -> &'static Coalescer<SharedBytes> {
 /// alone: matrix-sdk-base's `Encrypted::unique_key()` is just the file's url,
 /// the very string `Plain(uri)` gives, so that key would let
 ///   * a Plain op join an Encrypted fetch and receive DECRYPTED bytes (which
-///     the caller may then keep as a plain file, CLAUDE.md §6);
+///     the caller may then keep as a plain file);
 ///   * two Encrypted sources with one url and different key/iv/hashes (a
 ///     hostile sender can write that) share a future and its plaintext;
 ///   * ops with different `use_cache` or timeout have the cache write and the

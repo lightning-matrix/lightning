@@ -102,7 +102,7 @@ for forbidden in "$STAGE/qml/QtTest" "$STAGE/qml/Qt/test" \
     "$STAGE/Qt6Test.dll" "$STAGE/Qt6QuickTest.dll"; do
     [[ ! -e "$forbidden" ]] || die "test-only Qt runtime found in portable payload: $forbidden"
 done
-# The SVG image plugin would let a received SVG reach a decoder (CLAUDE.md §6).
+# The SVG image plugin would let a received SVG reach a decoder.
 [[ ! -e "$STAGE/plugins/imageformats/qsvg.dll" ]] || \
     die "the SVG image plugin was staged: plugins/imageformats/qsvg.dll"
 

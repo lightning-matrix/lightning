@@ -39,7 +39,7 @@ test = false
 #   accepts a forwarded key only from our own verified device for a key we
 #   asked for, and answers such requests from our own verified devices. Part of
 #   matrix-sdk's default features; adds no crate (Cargo.lock is unchanged).
-#   Decided 2026-10-13, see CLAUDE.md §9 and docs/feature-contracts.md.
+#   Decided 2026-10-13, see docs/feature-contracts.md.
 # rust/src/mediafetch.rs copies Media::get_media_content (media.rs) to bound its
 # retries; on ANY bump of matrix-sdk, re-diff it against the new media.rs.
 matrix-sdk = { version = "0.20", default-features = false, features = ["e2e-encryption", "sqlite", "markdown", "testing", "qrcode", "experimental-send-custom-to-device", "automatic-room-key-forwarding"] }

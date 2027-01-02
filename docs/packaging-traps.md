@@ -1,16 +1,5 @@
 # Packaging toolchains and builder images
 
-**MOVED OUT OF `CLAUDE.md` §16 on 2026-09-19**, at 141,532 characters against
-that file's hard 150,000 limit — the SIXTH such move, and made for the reason
-all six happened: past roughly 140,000 the guide's own tail starts heading for
-a cliff where it truncates SILENTLY and §§17-19 vanish from agent context.
-Nothing was deleted; the whole run is below unchanged.
-
-It was the block chosen because §16 is a LESSON INDEX for the code, and these
-are lessons about the machines and images that BUILD the code — a reader
-touching the timeline or the rail never needs them, and a reader touching
-packaging needs all of them at once.
-
 **READ THIS BEFORE** rebuilding a builder image, changing a required-plugin
 list, pinning a toolchain version, or diagnosing a packaging job that hangs.
 

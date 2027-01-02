@@ -1,11 +1,5 @@
 # Implemented feature contracts
 
-This is section 7 of CLAUDE.md, moved out of that file on 2026-08-28 because
-CLAUDE.md had grown to 199,237 characters against a 150,000 limit and was being
-SILENTLY TRUNCATED — which meant its own tail (the completion-report rules, the
-review protocol and the continuity rules) was not reaching agents at all.
-Nothing here was edited; it is the same text, one file away.
-
 **Read this before changing any feature it describes.** These are contracts, not
 descriptions: most entries record a decision that cost something to learn, and
 several say plainly what must never be done again.
@@ -277,7 +271,7 @@ NOT TESTED**. Automated tests named in commits do not establish live behavior.
   `@` (name:password@host), another or a doubled scheme, or a bad host is
   refused and never sent anywhere. The result still goes through
   `server_name_or_homeserver_url()`, which strips the scheme again; it is
-  never a guessed client API URL (CLAUDE.md §16, "A restore must not need a
+  never a guessed client API URL (docs/development.md, "A restore must not need a
   live server").
 - **Refuse before the browser, explain after it.** Whatever the account
   record at the end of a browser sign-in would refuse is refused BEFORE the
@@ -1191,7 +1185,7 @@ moves when pictures load.
   subscribes automatically once the server has accepted the reply, with that
   reply as the MSC4306 `automatic` event, as Element does; only on a server
   that advertises `org.matrix.msc4306`, and a later unsubscription is
-  honoured by the server. `with_subscriptions` stays false (§8 of CLAUDE.md),
+  honoured by the server. `with_subscriptions` stays false (docs/development.md),
   so being mentioned in a thread does not subscribe, and the subscription
   does not change this device's push verdicts (2026-10-15)
 - Thread image/file/clipboard attachments through the SDK including
@@ -1570,7 +1564,7 @@ delete: the shelf shows only what the saved reference still resolves to.
 - Crypto readiness/health model and sanitized recovery diagnostics
 - Verified-session secret gossip, plus three automatic routes from "this
   message cannot be decrypted" to a key (Rokas's decision, 2026-10-13; until
-  then only Lightning's own passes existed, see CLAUDE.md §9):
+  then only Lightning's own passes existed, see docs/development.md):
   - **SDK backup download after a decryption failure**
     (`BackupDownloadStrategy::AfterDecryptionFailure`, `encryption_settings()`
     in `rust/src/lib.rs`). matrix-sdk 0.18 installs a UTD event handler and a

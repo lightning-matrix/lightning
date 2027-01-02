@@ -1,11 +1,5 @@
 # Timeline scrolling
 
-**MOVED OUT OF CLAUDE.md §16 on 2026-09-18** at 141,409 characters — the sixth
-move, for the reason all six happened: past roughly 140,000 that file's own
-tail starts heading for a 150,000 cliff where it truncates SILENTLY and §§17-19
-vanish from agent context. Nothing was deleted; the whole block is below
-unchanged.
-
 It was the block chosen because it is the single largest in §16 and the most
 self-contained: five rounds, three reverted fixes, a refuted-hypothesis table
 that is binding, and the measurements behind every one of them. READ IT BEFORE
@@ -310,11 +304,6 @@ machinery three fixes were reverted from). Incremental unfilling while
 scrolling remains deliberately NOT done.
 
 ## The history fill, pagination and the row window
-
-**MOVED OUT OF CLAUDE.md §16 on 2026-09-20** at 139,505 characters — the
-seventh move, for the reason all seven happened. These blocks were already
-about this file's subject; they were simply never here. Nothing was changed
-in them.
 
 **A ROOM OPEN COSTS THE HISTORY FILL'S PAGE COUNT TIMES ~400 MS, AND
 `maxInvisibleFillRetries` IS THAT COUNT'S CEILING (measured 2026-09-05).**

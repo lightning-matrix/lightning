@@ -233,7 +233,7 @@ bool MediaBridge::isAvatarClassKey(const QString &cacheKey)
 
 bool MediaBridge::looksLikeMarkupOrCompressed(const QByteArray &bytes)
 {
-    // SVG is kept out of inline media paths (CLAUDE.md §6). The mimetype cannot
+    // SVG is kept out of inline media paths. The mimetype cannot
     // enforce that: sticker packs are member-writable room state and MSC2545
     // lets `mimetype` be omitted, so the bytes decide. Every accepted raster
     // format starts with binary magic, so refusing a leading `<` or gzip has no
@@ -2179,7 +2179,7 @@ void MediaBridge::onMediaReady(quint64 opId, const QString &mediaKey, int kind,
         Q_EMIT mediaFetchFailed(request.cacheKey, QStringLiteral("gone"));
         return;
     }
-    // Markup is refused on every class (CLAUDE.md §6): image rows fall back to
+    // Markup is refused on every class: image rows fall back to
     // "full" when the sender omits a thumbnail, the viewer always asks for
     // "full", and banners are fetched as kind 0. Nothing legitimate here starts
     // with `<` or gzip. Save As and star export return above, so .svg/.tar.gz

@@ -895,7 +895,7 @@ capability is supported on a platform only after that lane has evidence.
 |---|---|---|
 | Linux: Flathub Flatpak, Debian 13 `.deb`, Ubuntu 26.04 `.deb`, Fedora/openSUSE `.rpm`, AppImage, snap | yes | keyring via libsecret/Secret Service. Historical Flatpak amd64 evidence covers keyed search, wrong-key refusal, existing-account restoration and the byte gate at the source SHAs in section 6.2; the integrated port is NOT TESTED and remains gated; Debian/Ubuntu/RPM/AppImage/snap remain **NOT TESTED** for these claims. Migration is still gated by section 7. |
 | Windows x86-64, Windows 10 or later (MSI, Setup EXE, portable ZIP) | yes | keyring via Windows Credential Manager; a portable ZIP install uses the portable secret file, so protected storage needs the passphrase vault. No Windows package was built for section 6.2, so SQLCipher packaging and ACLs remain **NOT TESTED** and the lane stays blocked. |
-| macOS 26 or newer, Apple Silicon | yes, download-only | keyring via macOS Keychain; no macOS package was built for section 6.2, so SQLCipher packaging remains **NOT TESTED** and the lane stays blocked. macOS remains NOT LIVE-TESTED for stored-data behaviour (`CLAUDE.md` §16). |
+| macOS 26 or newer, Apple Silicon | yes, download-only | keyring via macOS Keychain; no macOS package was built for section 6.2, so SQLCipher packaging remains **NOT TESTED** and the lane stays blocked. macOS remains NOT LIVE-TESTED for stored-data behaviour (`docs/development.md`). |
 | Ubuntu Touch | no | Deferred by D21; no preparation. |
 
 An untested platform stays blocked for migration availability; it is never
@@ -1003,7 +1003,7 @@ reserved for a header or binding line that ends before it is complete.
 | Shelling out to the `age`/`rage` CLI | command discovery, passphrase-on-terminal handling and a second process boundary; the library is the same maintained implementation without them |
 | `age` SSH, plugin, armor, async or CLI features | not needed for a binary passphrase file, and each widens the attack surface (key helpers, plugin processes, shell lookup) |
 | The `rage` crate or `rage`'s format layer | a CLI application crate, not the library interface this repository needs |
-| OpenSSL/`gpg`/`libsodium` plus a hand-written envelope | custom KDF/AEAD/nonce policy is forbidden by the specification and CLAUDE.md section 6 |
+| OpenSSL/`gpg`/`libsodium` plus a hand-written envelope | custom KDF/AEAD/nonce policy is forbidden by the specification and docs/development.md |
 | Reusing `PortableSecretStore` or the keyring `secrets.dat` | those are adjacent-key stores with no user-passphrase barrier; the vault needs the passphrase to be the only unlock |
 | Shipping an unpinned `age = "0.12"` | a transitive or patch release could change the reviewed bytes without a lock review |
 

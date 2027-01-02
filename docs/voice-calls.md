@@ -1210,8 +1210,6 @@ camera and screen share are **PASS** from a packaged Windows build
 
 ## Where a screen share's CPU actually goes (measured 2026-08-30)
 
-Moved here from CLAUDE.md §16 on 2026-10-20 (its size limit), unchanged.
-
 It is NOT where two rounds of "GPU scaling" work assumed. Per 5 s of video, one
 core-second is 20% of a core; `videotestsrc` at 4K into the real share stages,
 machine otherwise idle:

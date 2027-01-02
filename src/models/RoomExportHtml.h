@@ -30,7 +30,7 @@ class QIODevice;
 /// writer recognises, a video or audio file only when its container is
 /// recognised; anything else becomes a download link typed
 /// application/octet-stream. SVG is never embedded, by declared type, name or
-/// content (CLAUDE.md §6).
+/// content.
 ///
 /// Encrypted rooms: as for the other formats, `allowEncryptedPlaintext` false
 /// writes a withheld marker in place of every body AND every attachment.

@@ -238,7 +238,7 @@ private Q_SLOTS:
     }
 
     // The Windows mark-of-the-web: Internet zone, and no URL (an
-    // authenticated media URL must never reach the disk, CLAUDE.md §6).
+    // authenticated media URL must never reach the disk).
     void theMarkOfTheWebIsTheInternetZoneWithNoUrl()
     {
         QCOMPARE(zoneIdentifierContent(),

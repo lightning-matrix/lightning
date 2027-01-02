@@ -63,7 +63,7 @@ std::unique_ptr<SecretStore> SecretStore::createDefault(QObject *parent)
 #endif
     // Substituted mode only when a native backend exists and failed: the tokens
     // may still be in libsecret or Credential Manager, so an empty read must
-    // not read as "no saved sign-in" and arm the local reset (CLAUDE.md §6).
+    // not read as "no saved sign-in" and arm the local reset.
     // The fallback still reads and writes; it only stops claiming its misses
     // are authoritative.
 #if defined(HAVE_WINCRED) || defined(HAVE_LIBSECRET) || defined(HAVE_MAC_KEYCHAIN)

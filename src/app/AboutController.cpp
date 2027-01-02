@@ -381,7 +381,7 @@ void AboutController::resetLocalCache()
     m_resetState = QStringLiteral("running");
     m_resetPending = 0;
     // A step whose request was refused (op id 0) removed nothing: it is a
-    // failure, never a silent success (CLAUDE.md section 6).
+    // failure, never a silent success.
     m_mediaOp = m_client->clearStoredMedia();
     if (m_mediaOp != 0)
         ++m_resetPending;

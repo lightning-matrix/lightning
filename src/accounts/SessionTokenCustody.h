@@ -9,8 +9,7 @@
 namespace lightning::accounts {
 
 // SENSITIVE: everything in this file handles access and refresh tokens. Never
-// log any value here, nor a digest of one. Callers log slugs and outcomes only
-// (CLAUDE.md §6).
+// log any value here, nor a digest of one. Callers log slugs and outcomes only.
 //
 // Factored out of RustSdkMatrixClient.cpp's three token paths (the live write
 // on session_tokens_refreshed, the retry after a refused write, and the

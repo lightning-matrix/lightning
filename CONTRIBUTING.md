@@ -2,8 +2,8 @@
 
 Issues, focused patches, testing and bug reports are all welcome. Lightning is a
 native Qt 6/QML Matrix client built on the official Rust Matrix SDK; the
-repository's operating conventions live in [`CLAUDE.md`](CLAUDE.md), which is
-worth skimming before a larger change.
+rules for changes are in [`docs/development.md`](docs/development.md): please
+read it before a larger one.
 
 The public home of the project is
 <https://github.com/lightning-matrix/lightning>: clone it, file issues there, and download

@@ -1498,8 +1498,8 @@ unsigned char *mx_rust_personal_background_take(void *client,
  * Everything in a pack is remote, author-chosen content and is validated in
  * Rust before it crosses: a non-`mxc://` url is DROPPED (an https url on a
  * picker tile is a tracking beacon that fires once per listing), a DECLARED
- * mimetype outside the five raster types is refused (image/svg+xml above all
- * — CLAUDE.md §6), and shortcodes/bodies/names are bounded and stripped of
+ * mimetype outside the five raster types is refused (image/svg+xml above
+ * all), and shortcodes/bodies/names are bounded and stripped of
  * control characters. They are LABELS on the C++ side, never rich text.
  */
 char *mx_rust_stickers_fetch_packs(void *client,
@@ -1546,7 +1546,7 @@ char *mx_rust_stickers_create_room_pack(void *client,
 /*
  * Send one `m.sticker`. An EMPTY `thread_root_id` targets the room timeline;
  * otherwise the SDK's thread-aware send attaches the `m.thread` relation
- * itself (CLAUDE.md §8). An EMPTY `in_reply_to` is not a reply; with a thread
+ * itself. An EMPTY `in_reply_to` is not a reply; with a thread
  * root it becomes the thread relation's `m.in_reply_to`.
  *
  * `url` must be a plain `mxc://`: a pack image is already Matrix media, so

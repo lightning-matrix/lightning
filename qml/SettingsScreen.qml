@@ -6770,7 +6770,7 @@ Item {
                         }
 
                         // The local message index stores decrypted message text
-                        // (the sanctioned exception in CLAUDE.md §6), so the
+                        // (the sanctioned exception in docs/development.md), so the
                         // user must be able to see it and clear it.
                         SettingsSeparator { visible: app.messageSearch.localAvailable }
                         RowLayout {

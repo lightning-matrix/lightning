@@ -32,7 +32,7 @@
 //   * Files and the secrets directory are owner-only where the filesystem
 //     supports it; FAT32/exFAT cannot enforce this.
 //
-// Failure semantics (CLAUDE.md §6): an unreadable secret is never reported as
+// Failure semantics: an unreadable secret is never reported as
 // absent. If the document exists but cannot be opened, parsed or
 // authenticated, the store fails:
 //   * isAvailable() is false and lastError() explains why;

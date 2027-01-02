@@ -1,14 +1,14 @@
 # Element interoperability — scripted live-validation checklist
 
 Purpose: convert the largest pile of unknown risk (the "NOT TESTED"
-admissions across CLAUDE.md §7/§16) into either confidence or a bug list, in
+admissions across docs/development.md) into either confidence or a bug list, in
 one scripted pass. Section H (calls and screen sharing) is where most of that
 risk now sits, and it is worth running on **Windows** specifically. This is not exploratory clicking: run the steps in order,
 record **PASS**, **FAIL**, or **NOT TESTED** per line, and keep the filled-in
 copy. A FAIL needs one line of symptom next to it, nothing more — deeper
 diagnosis happens later, with this sheet as the index.
 
-Rules (CLAUDE.md §12 applies):
+Rules (docs/development.md applies):
 
 - Compilation, launch, or automated suites prove nothing here. Only the
   exercised interaction counts.
@@ -115,7 +115,7 @@ This is the E2EE claim that matters most and has never been live-proven.
 Where the remaining risk now is. Audio, camera and screen share are
 live-confirmed against Element on Linux, and on a packaged **Windows** build
 (2026-08-27) — so this section is about the branches that confirmation did NOT
-reach, not about whether calling works at all. CLAUDE.md §16 has the mechanism
+reach, not about whether calling works at all. docs/development.md has the mechanism
 for each line; do not diagnose here, just record.
 
 Run H1-H6 on **Windows** if you can. That is where every capture element is
@@ -145,5 +145,5 @@ this lane so far, and a capture beats a theory (§16).
 - File one issue (or note) per FAIL line, referencing its line ID.
 - Save this filled sheet next to the release notes
   (`docs/validation/<date>-element-interop.md` is a fine home).
-- Update the NOT TESTED claims in CLAUDE.md §7 for every line that is now
+- Update the NOT TESTED claims in docs/development.md for every line that is now
   PASS/FAIL — that is the whole point of the exercise.

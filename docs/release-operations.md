@@ -1,20 +1,9 @@
 # Release operations
 
-Moved out of `CLAUDE.md` §2 on 2026-09-10, when that file stood at 146,262
-characters against a hard 150,000 limit that truncates it SILENTLY — dropping
-its own tail, §§17-19 (the completion-report requirements and the multi-agent
-review protocol), out of every agent's context. That has now happened twice,
-and §16 records the rule this move follows: past roughly 140,000 the answer is
-a new file under `docs/` and a pointer, never a longer section. It is the same
-move that took §7 to `docs/feature-contracts.md` on 2026-08-28 and §16's round
-history to `docs/round-history.md` on 2026-09-03. Nothing was deleted; both
-blocks are below unchanged.
-
-READ THIS FILE before any release, packaging, or pipeline work. The POLICY —
-what a release is allowed to do, the package-first flow, the trigger shape, the
-anonymous verification bar — stays in `CLAUDE.md` §14. What lives here is the
-inventory of what has shipped, and the operational traps that have cost real
-pipelines.
+Read this before any release, packaging or pipeline work. It is the inventory of
+what has shipped, and the operational traps that have cost real pipelines. A
+release happens only when the maintainer asks for it, and the pipeline creates
+the tag after every package is verified.
 
 ### Release inventory (all tags immutable)
 
@@ -78,7 +67,7 @@ macOS correctly ABSENT, the Ed25519 signature VERIFIED against the key
 extracted from the shipped `.deb` with a one-field-changed copy REJECTED,
 the GitHub tag peeling to `bc5dcd5`, 11 mirror assets, and the `.deb`
 fetched FROM GITHUB matching the GitLab-signed SHA-256. 0.9.8's own run is
-recorded in CLAUDE.md §2.
+recorded in docs/development.md.
 
 0.9.9's anonymous verification bar was run on 2026-09-23 and PASSED IN
 FULL, with the vault's `verify-release.sh` under
@@ -511,9 +500,6 @@ edited in the Flathub repository any more.
 
 ## Update / upgrade live-validation truth
 
-Moved out of `CLAUDE.md` §2 on 2026-09-11, unchanged, to keep that
-file under its own 140,000-character threshold.
-
 0.7.1 was the first release that could be updated **FROM**; 0.7.2 the
 first that could be installed **AS** an update. The procedure is in
 `docs/updates.md`.
@@ -537,12 +523,6 @@ first that could be installed **AS** an update. The procedure is in
   packages as signed.
 
 ## 0.9.5, and the 413 that kept macOS out of it
-
-**MOVED here from CLAUDE.md §2 on 2026-09-17**, when that file reached 140,211
-characters against a hard 150,000 limit that truncates SILENTLY and drops its
-own tail — §§17-19 — from agent context. It is the sixth such move and it
-happened the way §16 says it should: in the same commit as the entry that
-crossed the line. Nothing was deleted.
 
 Previous release: **Lightning 0.9.5** (`v0.9.5` -> `8d5d0ca`), tagged
 2026-09-13 by pipeline **215, 23/24** — the one red job is `macos-package-test`,
@@ -604,14 +584,6 @@ at 0.9.5 only by luck of GitHub's listing order before that. See the website
 repo's `tools/check-assets.py`.
 
 ## 0.9.6, and the first macOS release since the 413
-
-**MOVED here from CLAUDE.md §2 on 2026-09-17**, in the same commit that took
-that file past 140,000 characters — the seventh such move, and the rule §16
-states: past roughly 140,000 the answer is a new file and a pointer, never a
-longer section, because at 150,000 it truncates SILENTLY and drops §§17-19 from
-agent context. It went because it is the record of ONE RELEASE and §16 is a
-lesson index. The lesson it produced — the bar under-reporting by one link —
-stayed behind. Nothing was deleted.
 
 Before it: **Lightning 0.9.6** (`v0.9.6` -> `e177135`), tagged
 2026-09-16 by pipeline **222, 24/25**; notes in `docs/releases/v0.9.6.md`. Its

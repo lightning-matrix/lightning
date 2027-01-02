@@ -20,7 +20,7 @@
 #include "matrix/CallSignal.h"
 #include "matrix/MockMatrixClient.h"
 
-// Latency sweep for the call UI (CLAUDE.md section 18: measure first).
+// Latency sweep for the call UI (measure first).
 // Boots the real AppController on the mock backend with a large call
 // (48 participants, 4 shares), loads the real CallStage in a window and
 // times every interaction from input to settled state. Wall-clock asserts

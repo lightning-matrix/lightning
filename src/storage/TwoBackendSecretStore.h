@@ -15,7 +15,7 @@
 //     directly, as the process that wrote the items did.
 //   - recorded "file", this process "service": the file keyring's key comes
 //     only from the portal, which did not answer, so every read fails
-//     ("cannot tell", CLAUDE.md §6). A write goes to the Secret Service and
+//     ("cannot tell"). A write goes to the Secret Service and
 //     the record follows it.
 // Subclasses provide the two backends; the routing is here, shared with the
 // fake keyring the tests use.
