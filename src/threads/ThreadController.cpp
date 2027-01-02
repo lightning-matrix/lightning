@@ -794,18 +794,14 @@ void ThreadController::sendTextInternal(const QString &body, bool allowCommands)
             };
             actions.toggleComposerMode = [this] {
                 Q_EMIT composerModeToggleRequested();
-                if (!m_text.isEmpty())
-                    m_draftDirty = true;
-                clearComposerText();
+                retireComposerDraft();
             };
             actions.clearComposer = [this] {
                 ++m_dropGeneration;
                 discardPendingPastes();
                 m_attachments->clearAll();
                 cancelReply();
-                if (!m_text.isEmpty())
-                    m_draftDirty = true;
-                clearComposerText();
+                retireComposerDraft();
             };
             const SlashCommands::Outcome outcome =
                 SlashCommands::execute(parsed, mentionIds, actions);

@@ -940,6 +940,34 @@ private Q_SLOTS:
                 threadPane = pane;
         }
         QVERIFY(roomPane && threadPane);
+        threadPane->thread()->setText(
+            QStringLiteral("thread draft before primary close"));
+        roomPane->composer()->setText(
+            QStringLiteral("room draft kept across thread close"));
+        QVERIFY(m_app->workspaces()->closePane(threadPane->paneId()));
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 1, 3000);
+        ConversationPane *adoptedRoom = m_app->focusedPane();
+        QVERIFY(adoptedRoom);
+        QVERIFY(!adoptedRoom->thread()->active());
+        QCOMPARE(adoptedRoom->composer()->text(),
+                 QStringLiteral("room draft kept across thread close"));
+        QCOMPARE(m_app->settings()->roomDraft(threadKey)
+                     .value(QStringLiteral("text")).toString(),
+                 QStringLiteral("thread draft before primary close"));
+
+        m_app->workspaces()->openInNewPane(kGeneral, root);
+        QTRY_COMPARE_WITH_TIMEOUT(m_app->panes()->rowCount(), 2, 3000);
+        roomPane = nullptr;
+        threadPane = nullptr;
+        for (ConversationPane *pane : m_app->panes()->panes()) {
+            if (pane->threadRootId().isEmpty())
+                roomPane = pane;
+            else
+                threadPane = pane;
+        }
+        QVERIFY(roomPane && threadPane);
+        QTRY_COMPARE_WITH_TIMEOUT(threadPane->thread()->state(),
+                                  ThreadController::Ready, 3000);
         roomPane->composer()->setText(QStringLiteral("room draft at quit"));
         threadPane->thread()->setText(QStringLiteral("thread draft at quit"));
         m_app->prepareForShutdown();
@@ -1140,7 +1168,7 @@ private Q_SLOTS:
         ConversationPane *p1 = m_app->panes()->paneForRoom(kGeneral);
         ConversationPane *p2 = m_app->panes()->paneForRoom(kDevs);
         QVERIFY(p1 && p2);
-        QVERIFY(m_app->panes()->focusPane(p2->paneId()));
+        QCOMPARE(m_app->panes()->focusedPaneId(), p2->paneId());
 
         mainWindow->resize(640, 480);
         QQuickItem *slot1 = nullptr;
@@ -1193,6 +1221,8 @@ private Q_SLOTS:
             3000);
         QVERIFY(!sceneRect(verifyCard).intersects(sceneRect(composer2)));
         QVERIFY(!sceneRect(verifyCard).intersects(sceneRect(composer1)));
+        mainWindow->close();
+        mainEngine.reset();
     }
 
 private:

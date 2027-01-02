@@ -2103,6 +2103,42 @@ private Q_SLOTS:
         Q_EMIT f.client.eventRedacted(kPlainRoom, QStringLiteral("$target"));
         QVERIFY(!editor.isReplying());
         QVERIFY(f.store.load(kPlainRoom).isEmpty());
+
+        f.composer.beginReply(QStringLiteral("$target2"), QStringLiteral("Bob"),
+                              QStringLiteral("orig"), QString());
+        f.composer.setText(QStringLiteral("old reply text"));
+        f.composer.preserveDraft();
+        editor.setRoomId(kDmRoom);
+        editor.setRoomId(kPlainRoom);
+        editor.setText(QStringLiteral("updated reply text"));
+        editor.preserveDraft();
+        Q_EMIT f.client.eventRedacted(kPlainRoom, QStringLiteral("$target2"));
+        QVERIFY(!f.composer.isReplying());
+        QVERIFY(!editor.isReplying());
+        const QVariantMap afterRedact = f.store.load(kPlainRoom);
+        QCOMPARE(afterRedact.value(QStringLiteral("text")).toString(),
+                 QStringLiteral("updated reply text"));
+        QVERIFY(afterRedact.value(QStringLiteral("replyToEventId"))
+                    .toString().isEmpty());
+
+        f.composer.clear();
+        f.composer.setText(QStringLiteral("v1"));
+        f.composer.preserveDraft();
+        editor.setRoomId(kDmRoom);
+        editor.setRoomId(kPlainRoom);
+        QCOMPARE(editor.text(), QStringLiteral("v1"));
+        f.composer.setText(QStringLiteral("v2"));
+        f.composer.preserveDraft();
+        f.composer.setText(QStringLiteral("v3"));
+        f.composer.preserveDraft();
+        QVERIFY(editor.restoreDraftVersion(kPlainRoom, 0));
+        QCOMPARE(editor.text(), QStringLiteral("v2"));
+        const QVariantList history = f.store.versions(kPlainRoom);
+        QCOMPARE(history.size(), 2);
+        QCOMPARE(history.at(0).toMap().value(QStringLiteral("text")).toString(),
+                 QStringLiteral("v3"));
+        QCOMPARE(history.at(1).toMap().value(QStringLiteral("text")).toString(),
+                 QStringLiteral("v1"));
     }
 
     void untouchedThreadControllerAndInlineComposerShareThreadDraftSafely()
@@ -2181,6 +2217,30 @@ private Q_SLOTS:
         threadC.setText(QString());
         threadC.close();
         QVERIFY(store.load(threadKey).isEmpty());
+
+        composer.setText(QStringLiteral("before slash clear"));
+        composer.preserveDraft();
+        threadC.openThread(kPlainRoom, root);
+        threadC.setText(QStringLiteral("/clear"));
+        threadC.sendText(threadC.text());
+        QVERIFY(threadC.text().isEmpty());
+        QVERIFY(store.load(threadKey).isEmpty());
+        composer.setText(QStringLiteral("after slash clear"));
+        composer.preserveDraft();
+        threadC.close();
+        QCOMPARE(store.load(threadKey).value(QStringLiteral("text")).toString(),
+                 QStringLiteral("after slash clear"));
+
+        threadC.openThread(kPlainRoom, root);
+        threadC.setText(QStringLiteral("/markdown"));
+        threadC.sendText(threadC.text());
+        QVERIFY(threadC.text().isEmpty());
+        QVERIFY(store.load(threadKey).isEmpty());
+        composer.setText(QStringLiteral("after slash markdown"));
+        composer.preserveDraft();
+        threadC.close();
+        QCOMPARE(store.load(threadKey).value(QStringLiteral("text")).toString(),
+                 QStringLiteral("after slash markdown"));
     }
 };
 
